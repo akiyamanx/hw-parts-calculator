@@ -24,6 +24,7 @@
   ※v1.4: 全サブ画面(シート・棚卸し・集計表・工事価格表)に「← ホーム」。スマホの戻るボタン/ジェスチャーでもホーム(集計の部材表)へ(history.pushState)。サブ画面中は右上の工事価格表ボタンを隠し、ボタンは固定表示をやめてヘッダーと一緒にスクロール(重なり解消)
   ※v1.8: 過去の集計を同じ現場名で保存すると「上書きして更新／別の集計として保存／やめる」を選べる(上書きは一番新しい同名の記録を中身ごと入れ替えて先頭へ)。一覧の各行に🗑削除ボタン。集計表のタイトルは長いと文字を小さくして1行に(最小12px・それでも入らなければ折り返し。印刷/PDF・過去の記録も同じ)。
   ※v2.0 第2歩(2026-11-11): 一般モードに自社情報・インボイス登録番号の設定、見積書・請求書の作成（書類番号なし）・保存・複製・削除・見積から請求、印刷/PDFを追加。単価は販売単価、原価は任意（書類には出さない）。HWモードの機能と保存キーは変えない。
+  ※書類の追加: 一般見積り・請求書だけ。#gdoc= のリンクを開くと確認してから genParts.docs.v1 に足す（ほかの書類は消さない・同じidは二重に入れない・キャンセルは無変更）。HWの「バックアップから元に戻す」は使わない。長いときは「書類を追加で読み込む」。URL全体の目安は4000文字。
   ※v2.0 第1歩(2026-11-11): 起動時に「HW部材集計」か「一般見積り・請求書」を選ぶスタート画面。HWは従来どおり（保存キーもそのまま）。一般モードの部材リストは初回だけHWマスターをコピー（名前・種類・規格・単位・入数・アプリ内の単価。使用数・在庫・過去の集計はコピーしない）。以後の編集は互いに影響しない。一般初回作成の前にHWキーを端末内へバックアップ（1回だけ・上書きしない）。見積書・請求書の本作成は次のステップ。公開URLは変えない。
   ※v1.9: 部材ごとの「在庫を数えるときの単位」(m.cnu・編集画面で選ぶ/自由入力。未設定は名前から自動: 長さ部材=m、ゴム板・袋類=枚、1袋=袋、1箱=箱、巻・テープ=巻、セット、保温材=本、他=個。値段計算は不変・バックアップに含む)。「📝 手書きの在庫表を印刷」= 今の部材リストから毎回作る手書き用の在庫確認表(A4縦・白黒・値段なし)。番号(=部材id)・品名・規格・数量の記入欄・単位。種類ごと(配管材はサイズ別)。種類のON/OFFあり。葵ちゃんは写真から番号で count を作る(docs/AOI_INVENTORY_GUIDE.md)。
   ※v1.7.1: サイズ分けは配管材だけ(m.pipe=1/0で個別に変更可・編集画面にチェック)。配管でない物(固定足・バンド・電気部材・消耗品)は並べるだけ。「その他」の一部を正しい種類へ移動(初期データ＋保存済み端末は1回だけ自動移行・元に戻すボタンあり)。
@@ -621,6 +622,9 @@
   #genDocs button{flex:1;min-width:140px;border:none;border-radius:12px;padding:12px 10px;font-size:14px;font-weight:800;font-family:inherit;background:var(--total-bg);color:#fff;cursor:pointer;}
   #genHint{display:none;font-size:12px;color:var(--ink-soft);line-height:1.55;margin:0 0 12px;}
   body.mode-general #genHint{display:block;}
+  #genDocs .gen-import-hint{margin:8px 2px 0;}
+  #gdocPaste{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:9px;padding:11px 12px;font-size:14px;font-family:ui-monospace,Menlo,monospace;background:#fff;resize:vertical;line-height:1.45;color:var(--ink);}
+  .dlg.over-gate{z-index:4500;}
 
   /* v2.0 第2歩: 一般モード 自社設定・見積書・請求書 */
   #docPv{z-index:130;}
@@ -745,6 +749,10 @@
       <button type="button" id="genListBtn">📚 保存した書類</button>
       <button type="button" id="genSetBtn">⚙ 自社情報・設定</button>
     </div>
+    <div class="gen-btns" style="margin-top:8px;">
+      <button type="button" id="genImportBtn">📥 書類を追加で読み込む</button>
+    </div>
+    <p class="dv-hint gen-import-hint">届いたリンクを開くか、JSONを貼り付け・ファイルで足せます。いま保存してある書類は消えません。</p>
   </div>
   <div id="list"></div>
 
@@ -2111,9 +2119,10 @@
       el.addEventListener("click", () => { closeDlg(); if(b.fn) b.fn(); });
       box.appendChild(el);
     });
+    $("dlg").classList.toggle("over-gate", !!o.overGate);
     $("dlg").classList.add("open"); lockScroll();
   }
-  function closeDlg(){ $("dlg").classList.remove("open"); lockScroll(); }
+  function closeDlg(){ $("dlg").classList.remove("open", "over-gate"); lockScroll(); }
   function openSheet(title, node){
     $("sheetTitle").textContent = title;
     const b = $("sheetBody"); b.innerHTML = "";
@@ -3736,8 +3745,9 @@
     if(typeof setView === "function") setView("collect");
     else render();
   }
-  function enterGeneral(){
-    if(appMode === "hw") saveState();
+  function enterGeneral(opts){
+    // 書類リンクの追加ではHWキーを書き戻さない（savedAt だけ変わるのを防ぐ）
+    if(appMode === "hw" && !(opts && opts.skipHwSave)) saveState();
     closeSubsQuiet();
     initGeneralIfNeeded();
     appMode = "general";
@@ -4442,6 +4452,441 @@
       <div class="pv-note">単位：円（税抜表示・消費税は書類ごとに計算）</div>`;
   }
 
+  // ===== 一般書類の追加（リンク / 貼り付け / ファイル） =====
+  // HWの「バックアップから元に戻す」は部材・在庫・過去の集計を全部入れ替えるので、ここでは使わない。
+  // 書くのは genParts.docs.v1 への追加だけ。同じ id は足さない。確認の「追加する」まで何も書かない。
+  // リンク:
+  //   https://akiyamanx.github.io/hw-parts-calculator/#gdoc=0.<base64url(UTF-8 JSON)>
+  //   0. = JSONそのまま。1. = deflate-raw してから base64url（長いとき）。
+  //   JSONは書類そのもの、{doc:...}、{docs:[...]} のどれでもよい。
+  //   URL全体の目安は 4000 文字。チャットで切れる長さ（おおよそ 8000 文字超）のときは
+  //   「書類を追加で読み込む」にJSONを貼り付けるか、ファイルを選ぶ。
+  const GDOC_PUBLIC_BASE = "https://akiyamanx.github.io/hw-parts-calculator/";
+  const GDOC_URL_SOFT_LIMIT = 4000;
+  const GDOC_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+  let gdocOfferStarted = false;
+
+  function bytesToB64url(bytes){
+    let s = "";
+    const CHUNK = 0x8000;
+    for(let i = 0; i < bytes.length; i += CHUNK){
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+  function b64urlToBytes(s){
+    if(!s || !/^[A-Za-z0-9_-]+$/.test(s)) throw new Error("bad-b64");
+    const pad = s.replace(/-/g, "+").replace(/_/g, "/");
+    const p = pad + "===".slice((pad.length + 3) % 4);
+    let bin;
+    try{ bin = atob(p); }catch(e){ throw new Error("bad-b64"); }
+    const out = new Uint8Array(bin.length);
+    for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function encodeGdocToken(value){
+    const json = JSON.stringify(value);
+    return "0." + bytesToB64url(new TextEncoder().encode(json));
+  }
+  async function encodeGdocTokenDeflate(value){
+    if(typeof CompressionStream !== "function") return null;
+    const bytes = new TextEncoder().encode(JSON.stringify(value));
+    const cs = new CompressionStream("deflate-raw");
+    const buf = await new Response(new Blob([bytes]).stream().pipeThrough(cs)).arrayBuffer();
+    return "1." + bytesToB64url(new Uint8Array(buf));
+  }
+  function gdocUrlForToken(token){ return GDOC_PUBLIC_BASE + "#gdoc=" + token; }
+  async function inflateRawToText(bytes){
+    if(typeof DecompressionStream !== "function"){
+      const err = new Error("no-deflate"); err.code = "no-deflate"; throw err;
+    }
+    const ds = new DecompressionStream("deflate-raw");
+    const buf = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer();
+    return new TextDecoder().decode(buf);
+  }
+  async function decodeGdocToken(token){
+    const t = String(token || "").replace(/\s+/g, "");
+    if(!t) throw new Error("empty");
+    if(t.length > 600000){ const err = new Error("too-big"); err.code = "too-big"; throw err; }
+    if(t.startsWith("0.")) return JSON.parse(new TextDecoder().decode(b64urlToBytes(t.slice(2))));
+    if(t.startsWith("1.")) return JSON.parse(await inflateRawToText(b64urlToBytes(t.slice(2))));
+    if(t.startsWith("{") || t.startsWith("[")) return JSON.parse(t);
+    throw new Error("bad-format");
+  }
+  function gdocTokenFromLocation(){
+    let raw = "";
+    const h = location.hash || "";
+    if(h.startsWith("#gdoc=")) raw = h.slice(6);
+    else{
+      try{
+        const q = new URLSearchParams(location.search).get("gdoc");
+        if(q) raw = q;
+      }catch(e){}
+    }
+    if(!raw) return null;
+    raw = raw.replace(/\s+/g, "");
+    try{ if(raw.indexOf("%") >= 0) raw = decodeURIComponent(raw); }catch(e){}
+    return raw || null;
+  }
+  function clearGdocFromUrl(){
+    try{
+      const u = new URL(location.href);
+      const has = (u.hash || "").indexOf("gdoc=") >= 0 || u.searchParams.has("gdoc");
+      if(!has) return;
+      u.hash = "";
+      u.searchParams.delete("gdoc");
+      history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+    }catch(e){}
+  }
+  function gdocFailMsg(e){
+    if(e && e.code === "no-deflate") return "このリンクは圧縮した形式です。この端末では読めません。「書類を追加で読み込む」にJSONを貼り付けてね。追加していません。";
+    if(e && e.code === "too-big") return "中身が大きすぎます。追加していません。";
+    return "リンクやJSONを読めませんでした。追加していません。";
+  }
+  function isHwBackupPayload(o){
+    return !!(o && typeof o === "object" && !Array.isArray(o) && Array.isArray(o.materials) && o.doc == null && o.docs == null && o.kind !== "estimate" && o.kind !== "invoice");
+  }
+  function normDocId(v, label){
+    const s = v == null ? "" : String(v).trim();
+    if(!GDOC_ID_RE.test(s)) throw new Error((label || "書類のid") + "が正しくありません。追加していません。");
+    return s;
+  }
+  function normDocDate(v){
+    if(v == null || v === "") return "";
+    const s = String(v);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new Error("日付は YYYY-MM-DD で入れてね。追加していません。");
+    return s;
+  }
+  function finiteNumber(v){
+    if(typeof v === "number" && isFinite(v)) return v;
+    if(typeof v === "string" && v.trim() !== "" && isFinite(Number(v))) return Number(v);
+    return null;
+  }
+  function normalizeGenLine(raw, i){
+    if(!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("明細の" + (i + 1) + "行目が正しくありません。追加していません。");
+    const type = raw.type == null || raw.type === "" ? "material" : String(raw.type);
+    if(["material", "labor", "travel", "expense", "discount"].indexOf(type) < 0) throw new Error("明細の種類がわかりません（" + (i + 1) + "行目）。追加していません。");
+    const price = finiteNumber(raw.price);
+    if(price == null) throw new Error("明細の単価が正しくありません（" + (i + 1) + "行目）。追加していません。");
+    const qtyN = finiteNumber(raw.qty);
+    if(qtyN == null || qtyN < 0) throw new Error("明細の数量が正しくありません（" + (i + 1) + "行目）。追加していません。");
+    const qty = qtyParse(qtyN, true);
+    let taxRate = raw.taxRate == null || raw.taxRate === "" ? 10 : finiteNumber(raw.taxRate);
+    if(taxRate !== 0 && taxRate !== 8 && taxRate !== 10) throw new Error("税率は 10%・8%・0% だけです。追加していません。");
+    let mid = null;
+    if(raw.mid != null && raw.mid !== ""){
+      const m = finiteNumber(raw.mid);
+      if(m == null) throw new Error("部材の番号が正しくありません。追加していません。");
+      mid = m;
+    }
+    const id = raw.id == null || String(raw.id).trim() === "" ? ("l" + (i + 1)) : normDocId(raw.id, "明細のid");
+    const name = String(raw.name || "").trim().slice(0, 80);
+    if(!name) throw new Error("品名が空の行があります。追加していません。");
+    return {
+      id: id,
+      type: type,
+      mid: mid,
+      name: name,
+      size: String(raw.size || "").trim().slice(0, 40),
+      unit: (String(raw.unit || "個").trim().slice(0, 4) || "個"),
+      qty: qty,
+      price: price,
+      taxRate: taxRate
+    };
+  }
+  function normalizeGenDoc(raw){
+    if(!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("見積書・請求書の形ではありません。追加していません。");
+    if(isHwBackupPayload(raw)) throw new Error("これは部材のバックアップです。見積書・請求書としては追加できません。HWの「バックアップから元に戻す」は部材・在庫・過去の集計を全部入れ替えるので、ここでは使いません。");
+    if(raw.kind !== "estimate" && raw.kind !== "invoice") throw new Error("見積書か請求書だけ追加できます。追加していません。");
+    const id = normDocId(raw.id, "書類のid");
+    if(!Array.isArray(raw.lines)) throw new Error("明細がありません。追加していません。");
+    if(raw.lines.length > 200) throw new Error("明細が多すぎます。追加していません。");
+    const lines = raw.lines.map(normalizeGenLine);
+    const seen = {};
+    lines.forEach(ln => {
+      if(seen[ln.id]) throw new Error("明細のidが重複しています。追加していません。");
+      seen[ln.id] = 1;
+    });
+    const c = (raw.client && typeof raw.client === "object" && !Array.isArray(raw.client)) ? raw.client : {};
+    const round = (raw.round === "round" || raw.round === "ceil" || raw.round === "floor") ? raw.round : "floor";
+    let savedAt = null;
+    if(typeof raw.savedAt === "string" && /^\d{4}-\d{2}-\d{2}T/.test(raw.savedAt) && raw.savedAt.length <= 40) savedAt = raw.savedAt;
+    let fromId = null;
+    if(raw.fromId != null && raw.fromId !== "" && GDOC_ID_RE.test(String(raw.fromId))) fromId = String(raw.fromId);
+    return {
+      id: id,
+      kind: raw.kind,
+      fromId: fromId,
+      savedAt: savedAt,
+      title: String(raw.title || "").trim().slice(0, 80),
+      issueDate: normDocDate(raw.issueDate),
+      validUntil: raw.kind === "estimate" ? normDocDate(raw.validUntil) : "",
+      dueDate: raw.kind === "invoice" ? normDocDate(raw.dueDate) : "",
+      client: {
+        name: String(c.name || "").trim().slice(0, 80),
+        honorific: c.honorific === "様" ? "様" : "御中",
+        contact: String(c.contact || "").trim().slice(0, 40),
+        address: String(c.address || "").trim().slice(0, 200)
+      },
+      lines: lines,
+      note: String(raw.note || "").trim().slice(0, 1000),
+      round: round
+    };
+  }
+  function collectRawDocs(value){
+    if(Array.isArray(value)){
+      if(!value.length) throw new Error("追加する書類がありません。");
+      if(value.length > 30) throw new Error("一度に追加できるのは30件までです。追加していません。");
+      return value;
+    }
+    if(!value || typeof value !== "object") throw new Error("見積書・請求書の形ではありません。追加していません。");
+    if(isHwBackupPayload(value)) throw new Error("これは部材のバックアップです。見積書・請求書としては追加できません。HWの「バックアップから元に戻す」は部材・在庫・過去の集計を全部入れ替えるので、ここでは使いません。");
+    if(value.doc != null && value.docs != null) throw new Error("doc と docs が両方あるので、どちらを足すか判断できません。追加していません。");
+    if(value.docs != null){
+      if(!Array.isArray(value.docs)) throw new Error("docs が一覧になっていません。追加していません。");
+      if(value.docs.length > 30) throw new Error("一度に追加できるのは30件までです。追加していません。");
+      return value.docs;
+    }
+    if(value.doc != null){
+      if(!value.doc || typeof value.doc !== "object" || Array.isArray(value.doc)) throw new Error("doc の中身が書類になっていません。追加していません。");
+      return [value.doc];
+    }
+    if(value.kind === "estimate" || value.kind === "invoice") return [value];
+    throw new Error("見積書・請求書の形ではありません。追加していません。");
+  }
+  function parseGenDocPayload(value){
+    try{
+      const docs = collectRawDocs(value).map(normalizeGenDoc);
+      if(!docs.length) return { ok: false, msg: "追加する書類がありません。" };
+      const ids = {};
+      docs.forEach(d => {
+        if(ids[d.id]) throw new Error("同じidの書類が2つあります。追加していません。");
+        ids[d.id] = 1;
+      });
+      return { ok: true, docs: docs };
+    }catch(e){
+      return { ok: false, msg: (e && e.message) || "追加できませんでした。" };
+    }
+  }
+  function parseGenDocText(text){
+    const t = String(text || "").replace(/^\uFEFF/, "").trim();
+    if(!t) return { ok: false, msg: "中身が空です。追加していません。" };
+    if(t.length > 500000) return { ok: false, msg: "ファイルが大きすぎます。追加していません。" };
+    let value;
+    try{ value = JSON.parse(t); }
+    catch(e){ return { ok: false, msg: "JSONとして読めませんでした。文字が欠けていないか確認してね。追加していません。" }; }
+    if(value == null || typeof value !== "object") return { ok: false, msg: "見積書・請求書の形ではありません。追加していません。" };
+    return parseGenDocPayload(value);
+  }
+  function readStoredDocs(){
+    const text = localStorage.getItem(GEN_DOCS_KEY);
+    if(text == null || text === "") return { ok: true, docs: [] };
+    try{
+      const a = JSON.parse(text);
+      if(!Array.isArray(a)) return { ok: false, msg: "この端末に保存してある書類の形が違うので、何も書いていません。" };
+      return { ok: true, docs: a };
+    }catch(e){
+      return { ok: false, msg: "この端末に保存してある書類を読めなかったので、何も書いていません。" };
+    }
+  }
+  function storedDocIdSet(docs){
+    const set = new Set();
+    (docs || []).forEach(d => { if(d && d.id != null && String(d.id) !== "") set.add(String(d.id)); });
+    return set;
+  }
+  function roundLabel(mode){
+    if(mode === "round") return "四捨五入";
+    if(mode === "ceil") return "切り上げ";
+    return "切り捨て";
+  }
+  function docPreviewHtml(d){
+    const tot = docTotals(d);
+    const name = (d.client && d.client.name) || "";
+    const who = name ? (name + " " + (d.client.honorific || "御中")) : "（宛名なし）";
+    return `<p><span class="nm">${esc(kindLabel(d.kind))}</span></p>
+      <ul>
+        <li>宛名：${esc(who)}</li>
+        <li>件名：${esc(d.title || "（件名なし）")}</li>
+        <li>明細：${d.lines.length}行</li>
+        <li>税抜 ${yen(tot.excl)}</li>
+        <li>税 ${yen(tot.tax)}</li>
+        <li>税込 ${yen(tot.incl)}</li>
+        <li>端数：${esc(roundLabel(d.round))}</li>
+      </ul>`;
+  }
+  function confirmTitleFor(docs){
+    if(docs.length === 1) return docs[0].kind === "invoice" ? "この請求書を追加しますか？" : "この見積書を追加しますか？";
+    return "この書類を追加しますか？";
+  }
+  function alreadyTitleFor(docs){
+    if(docs.length === 1) return docs[0].kind === "invoice" ? "この請求書はもう入っています" : "この見積書はもう入っています";
+    return "この書類はもう入っています";
+  }
+  function importDlg(o){
+    o.overGate = true;
+    openDlg(o);
+  }
+  function showImportError(msg){
+    importDlg({ title: "追加できません", html: `<p>${esc(msg)}</p>`, buttons: [{ t: "OK", cls: "b-pri", fn: clearGdocFromUrl }] });
+  }
+  function openImportedDocs(docs){
+    if(appMode !== "general") enterGeneral({ skipHwSave: true });
+    const id = docs[0] && docs[0].id;
+    const found = genDocs.find(d => d.id === id) || docs[0];
+    if(found) openDocEditor(JSON.parse(JSON.stringify(found)));
+  }
+  function commitGenDocImport(docs){
+    if(appMode !== "general") enterGeneral({ skipHwSave: true });
+    if(appMode !== "general"){
+      showImportError("一般モードを開けなかったので、書類は追加していません。");
+      return { ok: false, added: [] };
+    }
+    const stored = readStoredDocs();
+    if(!stored.ok){ showImportError(stored.msg); return { ok: false, added: [] }; }
+    const raw = stored.docs;
+    const ids = storedDocIdSet(raw);
+    const added = [];
+    docs.forEach(d => {
+      if(ids.has(d.id)) return;
+      if(raw.length >= DOC_MAX) return;
+      if(!d.savedAt) d.savedAt = new Date().toISOString();
+      added.push(d);
+      ids.add(d.id);
+    });
+    if(!added.length){
+      showImportError("同じ書類がもう入っているか、保存が300件までなので足せません。いまの書類はそのままです。");
+      return { ok: true, added: [] };
+    }
+    for(let i = added.length - 1; i >= 0; i--) raw.unshift(added[i]);
+    try{
+      localStorage.setItem(GEN_DOCS_KEY, JSON.stringify(raw));
+    }catch(e){
+      raw.splice(0, added.length);
+      showImportError("保存できませんでした。書類は追加していません。");
+      return { ok: false, added: [] };
+    }
+    for(let i = added.length - 1; i >= 0; i--){
+      const d = added[i];
+      const idx = genDocs.findIndex(x => x.id === d.id);
+      if(idx >= 0) genDocs.splice(idx, 1);
+      genDocs.unshift(d);
+    }
+    // 保存ボタンと同じ。品名だけの行は一般マスターへ足す（HWマスターは触らない）
+    added.forEach(d => d.lines.forEach(upsertMasterFromLine));
+    try{ localStorage.setItem(GEN_DOCS_KEY, JSON.stringify(raw)); }catch(e){}
+    clearGdocFromUrl();
+    openImportedDocs(added);
+    return { ok: true, added: added };
+  }
+  function offerParsedGenDocs(parsed){
+    if(!parsed.ok){ showImportError(parsed.msg); return parsed; }
+    const stored = readStoredDocs();
+    if(!stored.ok){ showImportError(stored.msg); return stored; }
+    const ids = storedDocIdSet(stored.docs);
+    const fresh = [];
+    const dup = [];
+    parsed.docs.forEach(d => { (ids.has(d.id) ? dup : fresh).push(d); });
+    const room = DOC_MAX - stored.docs.length;
+    if(!fresh.length){
+      importDlg({
+        title: alreadyTitleFor(parsed.docs),
+        html: parsed.docs.map(docPreviewHtml).join("") + `<p class="dlg-warn">同じ書類は追加しません。保存してある内容はそのままです。</p>`,
+        buttons: [
+          { t: "閉じる", cls: "b-ghost", fn: clearGdocFromUrl },
+          { t: "開いて見る", cls: "b-pri", fn: () => { clearGdocFromUrl(); openImportedDocs(dup.length ? dup : parsed.docs); } }
+        ]
+      });
+      return { ok: true, added: [], duplicate: true };
+    }
+    if(room <= 0){
+      importDlg({
+        title: "追加できません",
+        html: `<p>保存は300件までです。いま ${stored.docs.length} 件あるので、この書類は追加しません。</p><p>いま保存してある書類は消していません。</p>`,
+        buttons: [{ t: "閉じる", cls: "b-pri", fn: clearGdocFromUrl }]
+      });
+      return { ok: true, added: [], full: true };
+    }
+    const willAdd = fresh.slice(0, room);
+    const noRoom = fresh.slice(room);
+    let note = `<p>いま保存してある見積書・請求書はそのまま残します。HWの部材・在庫は変わりません。</p>`;
+    if(dup.length) note += `<p class="dlg-warn">同じ書類が ${dup.length} 件、もう入っているので、その分は追加しません。</p>`;
+    if(noRoom.length) note += `<p class="dlg-warn">保存は300件までです。入りきらない ${noRoom.length} 件は追加しません。</p>`;
+    importDlg({
+      title: confirmTitleFor(willAdd),
+      html: willAdd.map(docPreviewHtml).join("") + note,
+      buttons: [
+        { t: "キャンセル", cls: "b-ghost", fn: clearGdocFromUrl },
+        { t: "追加する", cls: "b-pri", fn: () => commitGenDocImport(willAdd) }
+      ]
+    });
+    return { ok: true, pending: willAdd.map(d => d.id) };
+  }
+  async function offerGenDocImport(input){
+    try{
+      if(typeof input === "string"){
+        const compact = String(input || "").replace(/^\uFEFF/, "").trim();
+        const squashed = compact.replace(/\s+/g, "");
+        if(squashed.indexOf("gdoc=") >= 0 && (squashed.indexOf("http") === 0 || squashed.indexOf("#gdoc=") >= 0 || squashed.indexOf("?gdoc=") >= 0)){
+          const m = squashed.match(/[#?]gdoc=([^&#]+)/);
+          if(!m) return offerParsedGenDocs({ ok: false, msg: "リンクの形がわかりません。追加していません。" });
+          let token = m[1];
+          try{ if(token.indexOf("%") >= 0) token = decodeURIComponent(token); }catch(e){}
+          const value = await decodeGdocToken(token);
+          return offerParsedGenDocs(parseGenDocPayload(value));
+        }
+        return offerParsedGenDocs(parseGenDocText(compact));
+      }
+      return offerParsedGenDocs(parseGenDocPayload(input));
+    }catch(e){
+      const msg = gdocFailMsg(e);
+      showImportError(msg);
+      return { ok: false, msg: msg };
+    }
+  }
+  function openGenDocImportSheet(){
+    if(appMode !== "general") return;
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `
+      <p class="sh-hint">葵ちゃんから届いた見積書・請求書を、いま保存してある書類に足します。すでにある書類は消えません。同じ書類は二重に入りません。</p>
+      <p class="sh-hint">リンクを開いたときは「追加する」を押すだけで足せます。リンクが長すぎるときや、# 以降が消えたときは、ここにJSONを貼り付けるか、ファイルを選んでね。</p>
+      <div class="field"><label>JSONまたはリンクを貼り付け</label>
+        <textarea id="gdocPaste" rows="8" placeholder="見積書のJSON、または #gdoc= のリンク" autocomplete="off"></textarea>
+      </div>
+      <input type="file" id="gdocFile" accept="application/json,.json,text/plain" style="display:none">
+      <button type="button" class="btn-wide sub" id="gdocFileBtn">ファイルを選ぶ</button>
+      <button type="button" class="btn-wide pri" id="gdocCheck">内容を確認</button>`;
+    openSheet("書類を追加で読み込む", wrap);
+    document.getElementById("gdocFileBtn").addEventListener("click", () => document.getElementById("gdocFile").click());
+    document.getElementById("gdocFile").addEventListener("change", e => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if(!f) return;
+      if(f.size > 500000){ notice("追加できません", "<p>ファイルが大きすぎます。追加していません。</p>"); return; }
+      const reader = new FileReader();
+      reader.onerror = () => notice("追加できません", "<p>ファイルを読めませんでした。追加していません。</p>");
+      reader.onload = () => { closeSheet(); offerGenDocImport(String(reader.result || "")); };
+      reader.readAsText(f);
+    });
+    document.getElementById("gdocCheck").addEventListener("click", () => {
+      const text = document.getElementById("gdocPaste").value;
+      if(!String(text || "").trim()){ notice("追加できません", "<p>JSONかリンクを貼り付けてから「内容を確認」を押してね。</p>"); return; }
+      closeSheet();
+      offerGenDocImport(text);
+    });
+  }
+  async function maybeOfferGdocFromLocation(){
+    if(gdocOfferStarted) return;
+    const token = gdocTokenFromLocation();
+    if(!token) return;
+    gdocOfferStarted = true;
+    try{
+      const value = await decodeGdocToken(token);
+      offerParsedGenDocs(parseGenDocPayload(value));
+    }catch(e){
+      showImportError(gdocFailMsg(e));
+    }
+  }
+
   document.getElementById("gsClose").addEventListener("click", closeGenSettings);
   document.getElementById("dpClose").addEventListener("click", closeDocPrint);
   document.getElementById("dpPrint").addEventListener("click", () => window.print());
@@ -4454,6 +4899,7 @@
   document.getElementById("genInvBtn").addEventListener("click", () => openDocEditor(blankDoc("invoice")));
   document.getElementById("genListBtn").addEventListener("click", openDocList);
   document.getElementById("genSetBtn").addEventListener("click", openGenSettings);
+  document.getElementById("genImportBtn").addEventListener("click", openGenDocImportSheet);
   window.__HW_APP__ = {
     WORK_KEY, GEN_KEY, MODE_KEY, BACKUP_KEY,
     getMode: () => appMode,
@@ -4485,10 +4931,14 @@
     setCurrent: (d) => { currentDoc = d; },
     getCurrent: () => currentDoc,
     persistCurrentDoc,
-    upsertMasterFromLine
+    upsertMasterFromLine,
+    GDOC_PUBLIC_BASE, GDOC_URL_SOFT_LIMIT,
+    parseGenDocPayload, parseGenDocText, encodeGdocToken, encodeGdocTokenDeflate, decodeGdocToken, gdocUrlForToken,
+    offerGenDocImport
   };
 
   bootApp();
+  maybeOfferGdocFromLocation();
 </script>
 <!-- ===== v1.1 追加: 工事価格表（端末内だけに保存・リポには価格を一切入れない） ===== -->
 <style>

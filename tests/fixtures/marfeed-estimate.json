@@ -1,0 +1,129 @@
+{
+  "app": "hw-parts-calculator",
+  "publicUrl": "https://akiyamanx.github.io/hw-parts-calculator/",
+  "mode": "一般見積り・請求書",
+  "storageKey": "genParts.docs.v1",
+  "format": "genDoc.v1",
+  "action": "merge-one-document",
+  "warning": "公開中のアプリに書類のインポートボタンはない。このファイルの doc だけを既存配列へ追加すること。localStorage の genParts.docs.v1 をこのファイル全体や doc 1件だけの配列で置き換えると、保存済みの見積書・請求書が消える。HW側の「バックアップから元に戻す」でもこの書類は入らない（部材・在庫・過去の集計が全部置き換わる）。",
+  "totals": {
+    "excl": 35851,
+    "tax": 3585,
+    "incl": 39436,
+    "round": "floor",
+    "taxNote": "税率10%のみ。税抜小計に税率をかけ、書類1回（税率ごと）で切り捨て。35851×10%=3585.1→3585。税込39436。"
+  },
+  "masterMatch": "公開版の初期部材リスト（131点）および一般モードへコピーされるHWマスターに、同一・近い品は見当たらない。mid は null（手入力）。保存時に upsertMasterFromLine が一般マスターへ新規追加する。HIVPのソケット/チーズ/エルボや樹脂コーティング管継手、HIVP20A 4mとは別物なので紐づけない。",
+  "refs": [
+    {
+      "sku": "WJ1A-2020-S",
+      "url": "https://www.monotaro.com/p/7398/0157/"
+    },
+    {
+      "sku": "WPT1A-20-S",
+      "url": "https://www.monotaro.com/p/7398/0945/"
+    },
+    {
+      "sku": "WPL3A-20-S",
+      "url": "https://www.monotaro.com/p/7398/0909/"
+    },
+    {
+      "sku": "OT-080",
+      "url": "https://www.monotaro.com/p/4453/7449/"
+    },
+    {
+      "sku": "SGP-VD 20A×4m",
+      "url": "https://www.monotaro.com/p/0251/9978/"
+    },
+    {
+      "sku": "SGP-VD 32A×4m",
+      "url": "https://www.monotaro.com/p/0251/9996/"
+    }
+  ],
+  "doc": {
+    "id": "d-marfeed-onda-sgpvd-20261201",
+    "kind": "estimate",
+    "fromId": null,
+    "savedAt": "2026-12-01T00:00:00.000Z",
+    "title": "オンダ継手・水道用ライニング鋼管",
+    "issueDate": "2026-12-01",
+    "validUntil": "2026-12-31",
+    "dueDate": "",
+    "client": {
+      "name": "マーフィード",
+      "honorific": "御中",
+      "contact": "",
+      "address": ""
+    },
+    "lines": [
+      {
+        "id": "l-marfeed-01",
+        "type": "material",
+        "mid": null,
+        "name": "オンダ WJ1A-2020-S ダブルロックジョイント 給水栓用ソケット 架橋ポリ20A×R3/4 黄銅",
+        "size": "20A×R3/4",
+        "unit": "個",
+        "qty": 1,
+        "price": 2498,
+        "taxRate": 10
+      },
+      {
+        "id": "l-marfeed-02",
+        "type": "material",
+        "mid": null,
+        "name": "オンダ WPT1A-20-S 同径チーズソケット 20A",
+        "size": "20A",
+        "unit": "個",
+        "qty": 1,
+        "price": 2998,
+        "taxRate": 10
+      },
+      {
+        "id": "l-marfeed-03",
+        "type": "material",
+        "mid": null,
+        "name": "オンダ WPL3A-20-S 同径エルボソケット 20A",
+        "size": "20A",
+        "unit": "個",
+        "qty": 1,
+        "price": 2698,
+        "taxRate": 10
+      },
+      {
+        "id": "l-marfeed-04",
+        "type": "material",
+        "mid": null,
+        "name": "オンダ OT-080 砲金プラグ R3/4",
+        "size": "R3/4",
+        "unit": "個",
+        "qty": 1,
+        "price": 679,
+        "taxRate": 10
+      },
+      {
+        "id": "l-marfeed-05",
+        "type": "material",
+        "mid": null,
+        "name": "JFE 水道用硬質塩化ビニルライニング鋼管 SGP-VD 20A×4m",
+        "size": "20A×4m",
+        "unit": "本",
+        "qty": 1,
+        "price": 9998,
+        "taxRate": 10
+      },
+      {
+        "id": "l-marfeed-06",
+        "type": "material",
+        "mid": null,
+        "name": "JFE 水道用硬質塩化ビニルライニング鋼管 SGP-VD 32A×4m",
+        "size": "32A×4m",
+        "unit": "本",
+        "qty": 1,
+        "price": 16980,
+        "taxRate": 10
+      }
+    ],
+    "note": "数量は各1の仮です。VD管の特別運賃は含みません。単価はモノタロウ販売価格（税別）、利益率0%です。",
+    "round": "floor"
+  }
+}
