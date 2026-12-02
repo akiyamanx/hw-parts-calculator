@@ -8,3 +8,15 @@
 # puppeteer-core と Chrome がある環境で
 NODE_PATH=/path/to/node_modules node tests/general-mode.js
 ```
+
+`data-sync.cjs` / `app-storage.cjs` / `drive-adapter.cjs` は Googleドライブ同期（架空データ・偽のDrive。本番の価格や実ログインは使いません）。
+
+```bash
+node --test tests/data-sync.cjs tests/app-storage.cjs tests/drive-adapter.cjs
+```
+
+`prod-profile.js` は本番パス相当で、今までの保存キー（接頭辞なし・架空データ）がそのまま読めて消えないこと、橙帯が出ないこと、版表示 v2.1 を確認します。
+
+```bash
+NODE_PATH=/path/to/node_modules node tests/prod-profile.js
+```
