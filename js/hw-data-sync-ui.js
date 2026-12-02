@@ -1,8 +1,9 @@
-// [端末間の自動同期 画面] 上部の帯で状態を出し、自動で同期する。
+// [端末間の自動同期 画面] 画面を隠さない小さな「同期ボタン」（見出しの中・モード選択のカードの中）で状態を出し、押すとパネルが開く。自動で同期する。
 //   いつ同期するか: Googleドライブにつないだとき・アプリに戻ったとき・変更の約2秒後・「今すぐ同期」。
 //   つなぐ許可（トークン）はこの画面の中だけ。アプリを開くたびに「接続して同期」を1回押す。
+//   v2.2: 画面の上に固定していた帯はやめた（書類の編集画面の上のボタンを隠していたため）。同期の中身は変えていない。
 //   一度に多くの部材・集計・書類が消えたときは確認する。
-// 失敗は帯に出して、端末の保存データは消さない。ログにはコードだけ（中身・トークンは出さない）。
+// 失敗は同期ボタンを赤くして知らせる（画面の上にも下にも重ねない。ボタンのある画面に戻ると見える）。端末の保存データは消さない。ログにはコードだけ（中身・トークンは出さない）。
 const HwDataSyncUI = (() => {
     function createPoller(o) {
         const base = o.baseMs || 20000, max = o.maxMs || 300000;
@@ -31,7 +32,7 @@ const HwDataSyncUI = (() => {
         return { check, delay: () => interval, isDeferred: () => deferred, reset: () => { lastSig = null; interval = base; } };
     }
 
-    let core = null, bar, textEl, btn, lastFp = "", wasConnected = false, timer = null, debounce = null, hiddenByUser = false, lastMsg = "";
+    let core = null, panel, textEl, btn, dlBtn, closeBtn, pills = [], lastFp = "", wasConnected = false, timer = null, debounce = null, lastMsg = "", lastKind = "", lastOk = "", busyNow = false;
     const MSG = {
         not_connected: "Googleドライブに未接続です。",
         local_corrupt: "この端末の保存データを読めないため、同期を止めています。",
@@ -57,22 +58,67 @@ const HwDataSyncUI = (() => {
     };
     const connected = () => { try { return typeof HwDriveAuth !== "undefined" && HwDriveAuth.state().connected; } catch (e) { return false; } };
     const hm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
-    function layoutBars() {
-        const stg = document.getElementById("stagingBanner");
-        const sh = stg ? stg.offsetHeight : 0;
-        if (bar) bar.style.top = sh + "px";
-        const h = sh + (bar && !bar.hidden ? bar.offsetHeight : 0);
-        document.documentElement.style.setProperty("--hw-sync-top", h + "px");
+    // ---- 同期ボタン（見出しの中・モード選択のカードの中）と、押したときのパネル ----
+    function pillState() {
+        if (lastKind === "error") return "error";
+        if (busyNow) return "busy";
+        if (!connected()) return "off";
+        return lastKind === "warn" ? "warn" : (lastOk ? "ok" : "wait");
+    }
+    function pillLabel(st) {
+        if (st === "error") return "同期エラー";
+        if (st === "busy") return "同期中…";
+        if (st === "off") return "接続して同期";
+        if (st === "warn") return "同期済み " + (lastOk || "") + " ⚠";
+        if (st === "ok") return "同期済み " + lastOk;
+        return "同期待ち";
+    }
+    function paintPills() {
+        const st = pillState();
+        for (const pl of pills) {
+            pl.dataset.state = st;
+            pl.querySelector(".dsLabel").textContent = pillLabel(st);
+            pl.setAttribute("aria-label", "Googleドライブ同期: " + pillLabel(st));
+        }
+        if (btn) btn.textContent = connected() ? "今すぐ同期" : "接続して同期";
+    }
+    function placePanel(anchor) {
+        if (!panel || !anchor) return;
+        const vw = document.documentElement.clientWidth || window.innerWidth, vh = window.innerHeight;
+        const w = Math.min(320, vw - 16);
+        panel.style.width = w + "px";
+        const r = anchor.getBoundingClientRect();
+        let left = Math.min(Math.max(8, r.right - w), vw - w - 8);
+        panel.style.left = left + "px";
+        const h = panel.offsetHeight;
+        let top = r.bottom + 6;
+        if (top + h > vh - 8) top = Math.max(8, r.top - h - 6);
+        panel.style.top = top + "px";
+    }
+    let panelAnchor = null;
+    function openPanel(anchor) {
+        if (!panel) return;
+        panelAnchor = anchor || panelAnchor || pills[0] || null;
+        panel.hidden = false;
+        paintPills();
+        placePanel(panelAnchor);
+        for (const pl of pills) pl.setAttribute("aria-expanded", pl === panelAnchor ? "true" : "false");
+    }
+    function closePanel() {
+        if (!panel || panel.hidden) return;
+        panel.hidden = true;
+        for (const pl of pills) pl.setAttribute("aria-expanded", "false");
     }
     function show(text, kind) {
-        if (!bar) return;
         lastMsg = text;
-        textEl.textContent = text;
-        bar.dataset.kind = kind || "";
-        const c = connected();
-        btn.textContent = c ? "今すぐ同期" : "接続して同期";
-        bar.hidden = hiddenByUser && kind !== "error";
-        layoutBars();
+        lastKind = kind || "";
+        busyNow = !kind && /^同期中/.test(text);
+        const m = /^同期済み (\d\d:\d\d)/.exec(text);
+        if (m) lastOk = m[1];
+        if (textEl) { textEl.textContent = text; textEl.dataset.kind = kind || ""; }
+        if (panel) panel.dataset.kind = kind || "";
+        paintPills();
+        if (panel && !panel.hidden) placePanel(panelAnchor);
     }
     function isEditing() {
         if (typeof window !== "undefined" && window.HwApp && typeof window.HwApp.isEditing === "function") {
@@ -80,7 +126,7 @@ const HwDataSyncUI = (() => {
         }
         if (typeof document === "undefined") return false;
         const a = document.activeElement;
-        if (a && !(bar && bar.contains(a))) {
+        if (a && !(panel && panel.contains(a)) && !pills.some(pl => pl.contains(a))) {
             const tag = a.tagName;
             if (a.isContentEditable || tag === "TEXTAREA" || tag === "SELECT" || (tag === "INPUT" && !/^(button|submit|checkbox|radio|range|file|reset|image)$/i.test(a.type || ""))) return true;
         }
@@ -206,30 +252,45 @@ const HwDataSyncUI = (() => {
                 ? HwDriveAdapter.create({ transport: HwDriveAuth, channel, app: HwDataSync.APP, prefix: "HWParts-data-", maxBytes: HwDataSync.MAX_FILE_BYTES }) : null;
             core = HwDataSync.create({ storage: AppStorage, adapter });
         } catch (e) { core = null; console.error("hwsync: init_failed"); return; }
-        bar = document.createElement("div");
-        bar.id = "dataSyncBar";
-        bar.setAttribute("role", "status");
-        textEl = document.createElement("span"); textEl.id = "dataSyncText";
+        panel = document.createElement("div");
+        panel.id = "dataSyncPanel"; panel.hidden = true;
+        panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "Googleドライブ同期");
+        const ttl = document.createElement("div"); ttl.className = "dsTitle"; ttl.textContent = "Googleドライブ同期";
+        textEl = document.createElement("div"); textEl.id = "dataSyncText"; textEl.setAttribute("role", "status");
         btn = document.createElement("button"); btn.type = "button"; btn.id = "dataSyncBtn"; btn.addEventListener("click", onButton);
-        const hide = document.createElement("button"); hide.type = "button"; hide.id = "dataSyncHide"; hide.textContent = "隠す"; hide.title = "この表示を隠す（失敗のときは再表示）";
-        hide.addEventListener("click", () => { hiddenByUser = true; bar.hidden = bar.dataset.kind !== "error"; layoutBars(); });
-        const dl = document.createElement("button"); dl.type = "button"; dl.id = "beforeSyncDownload"; dl.textContent = "初回同期前の控えを書き出す";
-        dl.addEventListener("click", downloadBeforeSync);
-        bar.appendChild(textEl); bar.appendChild(btn); bar.appendChild(dl); bar.appendChild(hide);
-        const staging = document.getElementById("stagingBanner");
-        if (staging && staging.nextSibling) staging.parentNode.insertBefore(bar, staging.nextSibling);
-        else document.body.insertBefore(bar, document.body.firstChild);
+        dlBtn = document.createElement("button"); dlBtn.type = "button"; dlBtn.id = "beforeSyncDownload"; dlBtn.textContent = "初回同期前の控えを書き出す";
+        dlBtn.addEventListener("click", downloadBeforeSync);
+        closeBtn = document.createElement("button"); closeBtn.type = "button"; closeBtn.id = "dataSyncClose"; closeBtn.textContent = "閉じる";
+        closeBtn.addEventListener("click", closePanel);
+        panel.appendChild(ttl); panel.appendChild(textEl); panel.appendChild(btn); panel.appendChild(dlBtn); panel.appendChild(closeBtn);
+        document.body.appendChild(panel);
+        // 同期ボタン: 見出しの中（ホーム画面）と、モード選択のカードの中。画面の上に重ねない。
+        for (const [slotId, pid] of [["syncSlotHdr", "dataSyncPillHdr"], ["syncSlotGate", "dataSyncPillGate"]]) {
+            const slot = document.getElementById(slotId);
+            if (!slot) continue;
+            const pl = document.createElement("button");
+            pl.type = "button"; pl.id = pid; pl.className = "dataSyncPill"; pl.setAttribute("aria-haspopup", "dialog"); pl.setAttribute("aria-expanded", "false");
+            const ic = document.createElement("span"); ic.className = "dsIcon"; ic.setAttribute("aria-hidden", "true"); ic.textContent = "☁";
+            const lb = document.createElement("span"); lb.className = "dsLabel";
+            pl.appendChild(ic); pl.appendChild(lb);
+            pl.addEventListener("click", () => { if (!panel.hidden && panelAnchor === pl) closePanel(); else openPanel(pl); });
+            slot.appendChild(pl);
+            pills.push(pl);
+        }
+        document.addEventListener("pointerdown", (e) => {
+            if (!panel.hidden && !panel.contains(e.target) && !pills.some(pl => pl.contains(e.target))) closePanel();
+        }, true);
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePanel(); });
         const st = core.status();
         show(st.everSynced ? "自動同期: 接続すると、もう1台と自動で揃えます" : "自動同期: 接続すると、もう1台と部材・集計・書類・自社情報を自動で揃えます（初回は合わせる前に控えを取ります）", "warn");
         lastFp = "";
         timer = setInterval(tick, 3000);
         poller = createPoller({ core, isVisible: () => document.visibilityState === "visible", isConnected: connected, isEditing, runSync: () => syncNow(null, { auto: true }) });
         loop();
-        layoutBars();
-        window.addEventListener("resize", layoutBars);
+        window.addEventListener("resize", () => { if (panel && !panel.hidden) placePanel(panelAnchor); });
         document.addEventListener("focusout", () => setTimeout(() => { if (!isEditing()) { if (deferredLocal) syncNow(null, { auto: true }); else if (poller.isDeferred()) poller.check(); } }, 300));
         document.addEventListener("visibilitychange", () => {
-            if (document.visibilityState === "visible") { if (connected()) syncNow(null, { auto: true }); kick(); layoutBars(); }
+            if (document.visibilityState === "visible") { if (connected()) syncNow(null, { auto: true }); kick(); paintPills(); }
             else { try { core.checkpoint(); } catch (e) { /* 次で */ } }
         });
         if (typeof HwDriveAuth !== "undefined" && HwDriveAuth.configured()) HwDriveAuth.prepare().catch(() => {});

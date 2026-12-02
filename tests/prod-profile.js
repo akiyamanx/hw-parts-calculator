@@ -26,8 +26,17 @@ const check = (n, c, d) => { if (c) console.log("  OK  " + n); else { failures.p
     banner: !!document.getElementById("stagingBanner"), title: document.title, ver: (document.getElementById("appVer") || {}).textContent, btn: (document.getElementById("dataSyncBtn") || {}).textContent }));
   check("本番扱い: 接頭辞なし・channel hw-parts-main", prof.staging === false && prof.prefix === "" && prof.channel === "hw-parts-main", JSON.stringify(prof));
   check("橙帯・お試し版タイトルなし", !prof.banner && prof.title.indexOf("お試し") === -1, prof.title);
-  check("版表示は v2.1", prof.ver === "v2.1", prof.ver);
-  check("「接続して同期」がある", prof.btn === "接続して同期", prof.btn);
+  check("版表示は v2.2（stg なし）", prof.ver === "v2.2" && prof.ver.indexOf("stg") === -1, prof.ver);
+  check("「接続して同期」がある（パネル内ボタン）", prof.btn === "接続して同期", prof.btn);
+  const ui = await page.evaluate(() => ({
+    bar: !!document.getElementById("dataSyncBar"),
+    pill: !!document.querySelector(".dataSyncPill"),
+    pillText: (document.querySelector(".dataSyncPill .dsLabel") || {}).textContent,
+    top: (getComputedStyle(document.documentElement).getPropertyValue("--hw-sync-top") || "0px").trim() || "0px"
+  }));
+  check("同期の帯(#dataSyncBar)は無い", !ui.bar);
+  check("小さな同期ボタンがあり、未接続時は「接続して同期」", ui.pill && ui.pillText === "接続して同期", JSON.stringify(ui));
+  check("本番は橙帯なしで --hw-sync-top は 0px", ui.top === "0px", ui.top);
   await page.click("#mgHw"); await wait(500);
   const shown = await page.evaluate(() => document.body.innerText.indexOf("架空エルボ") !== -1 || document.body.innerText.indexOf("テスト") !== -1);
   check("HWモードで今までの部材が表示される", shown);

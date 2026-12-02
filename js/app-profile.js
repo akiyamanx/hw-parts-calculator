@@ -23,6 +23,11 @@ const AppProfile = (() => {
             bar.setAttribute("role", "status");
             bar.textContent = "お試し版です（本番とは別のデータ・Googleドライブの保存先も別）";
             document.body.insertBefore(bar, document.body.firstChild);
+            // 固定の橙帯が画面の上のボタンを隠さないよう、帯の高さを CSS 変数に入れる（本番パスでは帯が出ないので 0px のまま）
+            const fit = () => document.documentElement.style.setProperty("--hw-sync-top", bar.offsetHeight + "px");
+            fit();
+            if (typeof window !== "undefined") window.addEventListener("resize", fit);
+            if (typeof ResizeObserver !== "undefined") new ResizeObserver(fit).observe(bar);
         };
         if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", paint);
         else paint();
