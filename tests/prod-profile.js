@@ -26,7 +26,7 @@ const check = (n, c, d) => { if (c) console.log("  OK  " + n); else { failures.p
     banner: !!document.getElementById("stagingBanner"), title: document.title, ver: (document.getElementById("appVer") || {}).textContent, btn: (document.getElementById("dataSyncBtn") || {}).textContent }));
   check("本番扱い: 接頭辞なし・channel hw-parts-main", prof.staging === false && prof.prefix === "" && prof.channel === "hw-parts-main", JSON.stringify(prof));
   check("橙帯・お試し版タイトルなし", !prof.banner && prof.title.indexOf("お試し") === -1, prof.title);
-  check("版表示は v2.2（stg なし）", prof.ver === "v2.2" && prof.ver.indexOf("stg") === -1, prof.ver);
+  check("版表示は v2.3（stg なし）", prof.ver === "v2.3" && prof.ver.indexOf("stg") === -1, prof.ver);
   check("「接続して同期」がある（パネル内ボタン）", prof.btn === "接続して同期", prof.btn);
   const ui = await page.evaluate(() => ({
     bar: !!document.getElementById("dataSyncBar"),

@@ -1,8 +1,8 @@
 {
   "id": "/hw-parts-calculator/",
-  "name": "見積り・請求書",
-  "short_name": "見積り・請求書",
-  "description": "見積り・請求書とHW部材集計",
+  "name": "COCOMI見積り・請求書",
+  "short_name": "COCOMI見積",
+  "description": "COCOMI WORKS シリーズの COCOMI見積り・請求書とHW部材集計",
   "lang": "ja",
   "dir": "ltr",
   "start_url": "/hw-parts-calculator/hw-parts-calculator.html",

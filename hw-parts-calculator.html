@@ -23,6 +23,7 @@
   ※v1.3: 部材ごとに価格の更新年月 pu:"YYYY-MM" を記録(単価/購入金額/入数/購入長を変えた時・新規追加・取り込みの新規・基準価格の一括更新)。古いデータは pu なし=「更新日なし」(日付は作らない)。表示: 集計の行(更新済みのみ小さく)・編集画面・重複をまとめる画面。まとめる時は残す方の価格と更新年月のまま
   ※v1.4: 全サブ画面(シート・棚卸し・集計表・工事価格表)に「← ホーム」。スマホの戻るボタン/ジェスチャーでもホーム(集計の部材表)へ(history.pushState)。サブ画面中は右上の工事価格表ボタンを隠し、ボタンは固定表示をやめてヘッダーと一緒にスクロール(重なり解消)
   ※v1.8: 過去の集計を同じ現場名で保存すると「上書きして更新／別の集計として保存／やめる」を選べる(上書きは一番新しい同名の記録を中身ごと入れ替えて先頭へ)。一覧の各行に🗑削除ボタン。集計表のタイトルは長いと文字を小さくして1行に(最小12px・それでも入らなければ折り返し。印刷/PDF・過去の記録も同じ)。
+  ※v2.3 (2026-12-04): アプリ名を「COCOMI見積り・請求書」（略称「COCOMI見積」）に変更。モード選択のカードに英語のシリーズ名「COCOMI WORKS」の見出しを追加。保存キー・同期チャネル・manifest の id/scope/start_url は変えていない。
   ※v2.2 (2026-12-02): ①同期の帯をやめた（画面の上に固定されて書類編集画面の上のボタンを隠していたため）。見出しの中とモード選択のカードの中の小さな「☁ 同期ボタン」に変え、押すと同期パネルが開く（同期の中身は変えていない）。②「ホーム画面に追加」でインストールできるように、manifest（見積り・請求書）とサービスワーカー（画面は常にネット優先・圏外のときだけ控え）を追加。本番の保存先は channel hw-parts-main、保存キーは今までどおり接頭辞なし。お試し版（/hw-parts-calculator-staging/）とは別の保存先・別のアプリ。
   ※v2.1 (2026-12-02): Googleドライブでスマホ・タブレット・Surfaceの部材・集計・書類（書類を追加で読み込んだものを含む）・自社情報を自動同期（上部の「接続して同期」）。本番の保存先は channel hw-parts-main、保存キーは今までどおり接頭辞なし。工事価格表と接続トークンは端末だけ。お試し版（/hw-parts-calculator-staging/）とは別の保存先。
   ※v2.0 第2歩(2026-11-11): 一般モードに自社情報・インボイス登録番号の設定、見積書・請求書の作成（書類番号なし）・保存・複製・削除・見積から請求、印刷/PDFを追加。単価は販売単価、原価は任意（書類には出さない）。HWモードの機能と保存キーは変えない。
@@ -38,12 +39,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>見積り・請求書</title>
+<title>COCOMI見積り・請求書</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0a9396">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="見積り・請求書">
+<meta name="apple-mobile-web-app-title" content="COCOMI見積">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
@@ -612,7 +613,9 @@
   body.mode-pick .mode-gate{display:flex;}
   body.mode-pick .wrap,body.mode-pick .totalbar,body.mode-pick .pt-open{display:none!important;}
   .mg-card{width:100%;max-width:420px;background:var(--surface);border-radius:20px;padding:28px 22px 22px;box-shadow:var(--shadow);}
-  .mg-app{font-size:22px;font-weight:800;text-align:center;letter-spacing:.02em;}
+  .mg-series{font-size:11px;font-weight:700;letter-spacing:.16em;text-align:center;color:var(--accent-deep);margin:0 0 6px;line-height:1.4;}
+  .mg-series-sub{display:inline-block;margin-left:.55em;font-size:9px;font-weight:700;letter-spacing:.18em;color:var(--ink-soft);vertical-align:1px;}
+  .mg-app{font-size:20px;font-weight:800;text-align:center;letter-spacing:.02em;line-height:1.35;}
   .mg-lead{text-align:center;color:var(--ink-soft);font-size:14px;margin:8px 0 22px;line-height:1.6;}
   .mg-btn{display:block;width:100%;border:none;border-radius:14px;padding:16px 14px;font-size:17px;font-weight:800;font-family:inherit;color:#fff;background:var(--accent);margin:0;cursor:pointer;}
   .mg-btn.alt{background:var(--total-bg);}
@@ -734,14 +737,15 @@
 <body class="mode-pick">
 <div id="modeGate" class="mode-gate" role="dialog" aria-label="モードを選ぶ">
   <div class="mg-card">
-    <div class="mg-app">見積り・請求書</div>
+    <div class="mg-series" aria-label="COCOMI WORKS SERIES">COCOMI WORKS<span class="mg-series-sub">SERIES</span></div>
+    <div class="mg-app">COCOMI見積り・請求書</div>
     <p class="mg-lead">使いたいモードを選んでね</p>
     <button type="button" class="mg-btn" id="mgHw">🔧 HW部材集計</button>
     <p class="mg-sub">いままでの部材集計・在庫・手書き在庫表。データは今までどおり、このモードの中だけに残ります。</p>
     <button type="button" class="mg-btn alt" id="mgGen">📄 一般見積り・請求書</button>
     <p class="mg-sub">見積書・請求書用の部材リスト（HWとは別のデータ）。初めて開くときは、HWの部材名などをコピーして用意します。</p>
     <label class="mg-rem"><input type="checkbox" id="mgRemember">次回からこのモードで開く（いつでも「モードを選ぶ」から戻れます）</label>
-    <p class="mg-note">この画面の名前は「見積り・請求書」です。保存したページのアドレスは今までと同じです。</p>
+    <p class="mg-note">この画面の名前は「COCOMI見積り・請求書」です。保存したページのアドレスは今までと同じです。</p>
     <div id="syncSlotGate"></div>
     <p class="mg-note" id="mgSyncNote">上の「☁ 接続して同期」ボタンを、アプリを開いたときに1回押すと、Googleドライブ経由でもう1台と自動で揃えます。工事価格表はこの端末だけに残ります。</p>
   </div>
@@ -753,7 +757,7 @@
         <path d="M12 2.5C12 2.5 5 10 5 14.5C5 18.5 8.13 21.5 12 21.5C15.87 21.5 19 18.5 19 14.5C19 10 12 2.5 12 2.5Z" fill="#0a9396"/>
         <path d="M9 14.5C9 16.16 10.34 17.5 12 17.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
       </svg>
-      <span id="appTitle">HW部材集計</span> <span id="appVer" style="font-size:10.5px;font-weight:700;color:var(--ink-soft);opacity:.7;margin-left:2px;">v2.2</span>
+      <span id="appTitle">HW部材集計</span> <span id="appVer" style="font-size:10.5px;font-weight:700;color:var(--ink-soft);opacity:.7;margin-left:2px;">v2.3</span>
     </div>
     <div class="subtitle" id="appSub">HYPER Water 設置で使った部材を集計</div>
     <div class="hdr-row"><button type="button" class="mode-back" id="modeBackBtn">← モードを選ぶ</button><div id="syncSlotHdr"></div></div>
@@ -3792,7 +3796,7 @@
       if(sub) sub.textContent = "見積書・請求書用の部材リスト（HW部材集計とは別のデータです）";
       document.title = "一般見積り・請求書";
     }else{
-      document.title = "見積り・請求書";
+      document.title = "COCOMI見積り・請求書";
     }
   }
   function readModePref(){

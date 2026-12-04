@@ -19,7 +19,7 @@ let bad = 0; const R = (n, ok, d) => { if (!ok) bad++; rec(n, ok, d); };
     await page.goto(BASE + "hw-parts-calculator.html", { waitUntil: "load" });
     const mk = () => page.evaluate(() => (document.querySelector('meta[name="x-mark"]') || {}).content || "(なし)"); const t0 = await mk();
     // v2 を公開したことにする
-    fs.writeFileSync(html, html0.replace("<title>見積り・請求書</title>", "<meta name=\"x-mark\" content=\"UPDATED-A\"><title>見積り・請求書</title>"));
+    fs.writeFileSync(html, html0.replace("<title>COCOMI見積り・請求書</title>", "<meta name=\"x-mark\" content=\"UPDATED-A\"><title>COCOMI見積り・請求書</title>"));
     fs.writeFileSync(js, js0 + "\nwindow.__JS_MARK = 'UPDATED-A';\n");
     await open(); await page.goto(BASE + "hw-parts-calculator.html", { waitUntil: "load" }); await wait(300);
     const t1 = await mk(); const m1 = await page.evaluate(() => window.__JS_MARK || "");
@@ -33,7 +33,7 @@ let bad = 0; const R = (n, ok, d) => { if (!ok) bad++; rec(n, ok, d); };
     await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     // 対照: SW を外して控えを消すと、同じサーバー(max-age=600)で古い画面が出ることがある
     await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); });
-    fs.writeFileSync(html, html0.replace("<title>見積り・請求書</title>", "<meta name=\"x-mark\" content=\"UPDATED-B\"><title>見積り・請求書</title>"));
+    fs.writeFileSync(html, html0.replace("<title>COCOMI見積り・請求書</title>", "<meta name=\"x-mark\" content=\"UPDATED-B\"><title>COCOMI見積り・請求書</title>"));
     await open(); await page.goto(BASE + "hw-parts-calculator.html", { waitUntil: "load" });
     const t3 = await mk();
     console.log("  (対照: SWを外し控えを消した普通の移動 → サーバーはB、画面は", t3, "。A=古い画面が残る/ B=新しい)");

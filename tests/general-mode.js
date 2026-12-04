@@ -91,7 +91,7 @@ function check(name, cond, detail) {
     }));
     check("start screen visible", ui.gate && ui.mode === "pick" && ui.body.includes("mode-pick"));
     check("start screen does not write HW or general keys", !ui.hwWritten && !ui.genWritten);
-    check("document title is 見積り・請求書", ui.title === "見積り・請求書");
+    check("document title is COCOMI見積り・請求書", ui.title === "COCOMI見積り・請求書");
     check("no page errors on start", errs.length === 0, errs.join(" | "));
     await ctx.close();
   }
@@ -294,7 +294,7 @@ function check(name, cond, detail) {
       };
     });
     check("HW shows stock tab and count-sheet button", ui.mode === "hw" && ui.stockShown && ui.csShown);
-    check("version label is v2.2", ui.ver && ui.ver.indexOf("v2.2") !== -1 && ui.ver.indexOf("stg") === -1);
+    check("version label is v2.3", ui.ver && ui.ver.indexOf("v2.3") !== -1 && ui.ver.indexOf("stg") === -1);
     check("HW jobs fixture preserved", Array.isArray(ui.jobs) && ui.jobs[0] && ui.jobs[0].site === "架空現場A");
     check("no page errors", errs.length === 0, errs.join(" | "));
     await ctx.close();
