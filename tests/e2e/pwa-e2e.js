@@ -1,6 +1,7 @@
 // node pwa-e2e.js <origin+prefix e.g. http://127.0.0.1:8765/hw-parts-calculator/> [otherAppUrl] [--update <updOrigin+prefix> <updDir>]
 "use strict";
 const puppeteer = require("puppeteer-core");
+const skipOpeningOnLoad = require("../lib/skip-opening");
 const fs = require("fs");
 const BASE = process.argv[2];
 const OTHER = process.argv[3] && !process.argv[3].startsWith("--") ? process.argv[3] : null;
@@ -11,7 +12,7 @@ const rec = (n, ok, d) => { results.push({ n, ok, d }); console.log((ok ? "  OK 
 (async () => {
   const browser = await puppeteer.launch({ executablePath: CHROME, args: ["--no-sandbox", "--disable-gpu"], headless: "new" });
   const ctx = browser.defaultBrowserContext();
-  const page = await ctx.newPage();
+  const page = await ctx.newPage(); await skipOpeningOnLoad(page);
   const errs = []; page.on("pageerror", (e) => errs.push(String(e)));
   await page.setRequestInterception(true);
   page.on("request", (rq) => { const u = rq.url(); if (/^https?:\/\/(127\.0\.0\.1|localhost|akiyamanx\.github\.io)/.test(u) || u.startsWith("data:")) rq.continue(); else rq.respond({ status: 200, contentType: "text/javascript", body: "" }); });
@@ -48,7 +49,7 @@ const rec = (n, ok, d) => { results.push({ n, ok, d }); console.log((ok ? "  OK 
   console.log("  appId:", JSON.stringify(appId));
   // 4) 別アプリ(同じオリジンの別フォルダ)は制御されない
   if (OTHER) {
-    const p2 = await ctx.newPage(); await p2.goto(OTHER, { waitUntil: "load" }); await wait(500);
+    const p2 = await ctx.newPage(); await skipOpeningOnLoad(p2); await p2.goto(OTHER, { waitUntil: "load" }); await wait(500);
     const c2 = await p2.evaluate(async () => ({ controller: !!navigator.serviceWorker.controller, regs: (await navigator.serviceWorker.getRegistrations()).map((r) => r.scope) }));
     rec("同じオリジンの別アプリのページは、この SW に制御されない", !c2.controller && c2.regs.every((s) => s === BASE), JSON.stringify(c2));
     const keep = await p2.evaluate(() => JSON.stringify(Object.keys(localStorage).filter((k) => k === "hwParts.workState.v1")));

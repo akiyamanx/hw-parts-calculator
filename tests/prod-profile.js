@@ -3,6 +3,7 @@
 // Run: NODE_PATH=... node tests/prod-profile.js   (puppeteer-core と Chrome が必要)
 "use strict";
 const puppeteer = require("puppeteer-core");
+const skipOpeningOnLoad = require("./lib/skip-opening");
 const path = require("path");
 const CHROME = process.env.CHROME || "/usr/bin/google-chrome";
 const FILE = process.env.U || ("file://" + path.resolve(__dirname, "../hw-parts-calculator.html"));
@@ -17,7 +18,7 @@ const check = (n, c, d) => { if (c) console.log("  OK  " + n); else { failures.p
 (async () => {
   const browser = await puppeteer.launch({ executablePath: CHROME, args: ["--no-sandbox", "--disable-gpu"], headless: "new" });
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  const ctx = await browser.createBrowserContext(); const page = await ctx.newPage();
+  const ctx = await browser.createBrowserContext(); const page = await ctx.newPage(); await skipOpeningOnLoad(page);
   const errs = []; page.on("pageerror", e => errs.push(String(e)));
   await page.goto(FILE); await wait(200);
   await page.evaluate(s => { Object.keys(s).forEach(k => localStorage.setItem(k, s[k])); }, SEED);
@@ -26,7 +27,7 @@ const check = (n, c, d) => { if (c) console.log("  OK  " + n); else { failures.p
     banner: !!document.getElementById("stagingBanner"), title: document.title, ver: (document.getElementById("appVer") || {}).textContent, btn: (document.getElementById("dataSyncBtn") || {}).textContent }));
   check("本番扱い: 接頭辞なし・channel hw-parts-main", prof.staging === false && prof.prefix === "" && prof.channel === "hw-parts-main", JSON.stringify(prof));
   check("橙帯・お試し版タイトルなし", !prof.banner && prof.title.indexOf("お試し") === -1, prof.title);
-  check("版表示は v2.3（stg なし）", prof.ver === "v2.3" && prof.ver.indexOf("stg") === -1, prof.ver);
+  check("版表示は v2.4（stg なし）", prof.ver === "v2.4" && prof.ver.indexOf("stg") === -1, prof.ver);
   check("「接続して同期」がある（パネル内ボタン）", prof.btn === "接続して同期", prof.btn);
   const ui = await page.evaluate(() => ({
     bar: !!document.getElementById("dataSyncBar"),

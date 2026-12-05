@@ -4,6 +4,7 @@
 // Needs: puppeteer-core and Chrome (PUPPETEER / CHROME env optional).
 "use strict";
 const puppeteer = require("puppeteer-core");
+const skipOpeningOnLoad = require("./lib/skip-opening");
 const path = require("path");
 const fs = require("fs");
 
@@ -46,7 +47,7 @@ function check(name, cond, detail) {
 
   async function freshPage(seed) {
     const ctx = await browser.createBrowserContext();
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); await skipOpeningOnLoad(page);
     page.setDefaultTimeout(15000);
     const errs = [];
     page.on("pageerror", (e) => errs.push(String(e)));
@@ -294,7 +295,7 @@ function check(name, cond, detail) {
       };
     });
     check("HW shows stock tab and count-sheet button", ui.mode === "hw" && ui.stockShown && ui.csShown);
-    check("version label is v2.3", ui.ver && ui.ver.indexOf("v2.3") !== -1 && ui.ver.indexOf("stg") === -1);
+    check("version label is v2.4", ui.ver && ui.ver.indexOf("v2.4") !== -1 && ui.ver.indexOf("stg") === -1);
     check("HW jobs fixture preserved", Array.isArray(ui.jobs) && ui.jobs[0] && ui.jobs[0].site === "架空現場A");
     check("no page errors", errs.length === 0, errs.join(" | "));
     await ctx.close();

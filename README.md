@@ -3,9 +3,11 @@
 > 🦋 **葵ちゃんへ**：在庫を一緒に数えるときは [docs/AOI_INVENTORY_GUIDE.md](docs/AOI_INVENTORY_GUIDE.md) を見てね（取り込みファイルの作り方）。
 > 一般見積りモードの仕様（第1歩）は [docs/general-mode-spec.md](docs/general-mode-spec.md)。
 
-**本番は v2.3**（https://akiyamanx.github.io/hw-parts-calculator/ ）。起動時に「HW部材集計」か「一般見積り・請求書」を選べます。アプリ名は「COCOMI見積り・請求書」（略称「COCOMI見積」、シリーズ名は「COCOMI WORKS」）。一般モードでは、見積書・請求書の作成と「書類を追加で読み込む」が使えます。Android の Chrome から「ホーム画面に追加」でインストールできます。使い方は [docs/pwa-install.md](docs/pwa-install.md)。
+**本番は v2.4**（https://akiyamanx.github.io/hw-parts-calculator/ ）。起動時に「HW部材集計」か「一般見積り・請求書」を選べます。アプリ名は「COCOMI見積り・請求書」（略称「COCOMI見積」、シリーズ名は「COCOMI WORKS」）。一般モードでは、見積書・請求書の作成と「書類を追加で読み込む」が使えます。Android の Chrome から「ホーム画面に追加」でインストールできます。使い方は [docs/pwa-install.md](docs/pwa-install.md)。
 
-**Googleドライブ同期（v2.1、画面は v2.3）**: 見出しの右下の小さな「☁ 接続して同期」を押すと、スマホ・タブレット・Surfaceで部材・集計・書類・自社情報を自動で揃えます。使い方は [docs/drive-sync.md](docs/drive-sync.md)。本番の保存キーは今までどおり（接頭辞なし）、Driveの保存先は channel `hw-parts-main`。お試し版（`/hw-parts-calculator-staging/`、channel `hw-parts-staging`、アプリの id も別）とは別のデータ・別のアプリです。
+**v2.4 の追加**: 起動のたびに COCOMI CORE オープニング（星空の中で正20面体が組み上がる映像）を表示。画面のどこをタップしても（Esc でも）スキップでき、終わるとモード選択へ。音は自動再生しない。重ねて表示するだけで、下のアプリの起動・保存・同期は止めない。Canvas 2D が使えない・描画に失敗したときは何も出さずそのままアプリへ。動きを減らす設定では短い静止表示のあと進む。オープニング一式（`opening*.js` / `opening.css`）は sw.js の控え（`hwpc-main-v2.4`）に入れ、オフラインでも出る。保存データ・同期・画面の中身は変更なし。
+
+**Googleドライブ同期（v2.1、画面は v2.4）**: 見出しの右下の小さな「☁ 接続して同期」を押すと、スマホ・タブレット・Surfaceで部材・集計・書類・自社情報を自動で揃えます。使い方は [docs/drive-sync.md](docs/drive-sync.md)。本番の保存キーは今までどおり（接頭辞なし）、Driveの保存先は channel `hw-parts-main`。お試し版（`/hw-parts-calculator-staging/`、channel `hw-parts-staging`、アプリの id も別）とは別のデータ・別のアプリです。
 
 ---
 HYPER Water（HW）の設置工事で使った部材と数量を集計し、特定顧客送付用の集計表（PDF）まで出力できる、スマホ向けの単一HTMLアプリ。

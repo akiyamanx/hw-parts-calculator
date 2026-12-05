@@ -1,17 +1,17 @@
-// COCOMI見積り・請求書のサービスワーカー v2.3
+// COCOMI見積り・請求書のサービスワーカー v2.4
 // 方針: 「更新したのに古い画面が残る」を作らない。
 //  - このフォルダ（登録 scope）の中の同じオリジンの GET だけを扱う。Google の認証・Drive など別オリジン、POST などは一切触らない。
 //  - 画面（HTML・JS・manifest・アイコン）は常にネット優先（毎回サーバーに確認）。圏外などでネットに届かないときだけ控えを使う。
 //  - 控えの名前に版を入れ、この版でない古い控え（このアプリの名前のものだけ）は起動時に消す。ほかのアプリの控えは触らない。
 //  - 保存データ（localStorage 等）には触らない。
 "use strict";
-const VERSION = "v2.3";
+const VERSION = "v2.4";
 const CACHE_PREFIX = "hwpc-main-";
 const CACHE = CACHE_PREFIX + VERSION;
 const SCOPE_URL = new URL(self.registration ? self.registration.scope : "./", self.location.href);
 const PRECACHE = [
   "./", "./index.html", "./hw-parts-calculator.html", "./manifest.webmanifest",
-  "./js/app-profile.js", "./js/app-storage.js", "./js/hw-drive-auth.js", "./js/hw-drive-adapter.js", "./js/hw-data-sync.js", "./js/hw-data-sync-ui.js",
+  "./js/app-profile.js", "./js/app-storage.js", "./js/hw-drive-auth.js", "./js/hw-drive-adapter.js", "./js/hw-data-sync.js", "./js/hw-data-sync-ui.js", "./opening.css", "./opening.js", "./opening-scene.js", "./opening-audio.js",
   "./icons/icon-192.png", "./icons/icon-512.png"
 ];
 

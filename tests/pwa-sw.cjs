@@ -85,8 +85,8 @@ test("フォルダの中の GET はネット優先で、毎回サーバーに確
 test("ネットが返す新しい中身を、控えの古い中身より優先する(古い画面を出さない)", async () => {
     const url = SCOPE + "js/hw-data-sync-ui.js";
     const e = makeEnv({ bodies: { [url]: "NEW" } });
-    const c = e.stores.get("hwpc-main-v2.3") || new Map();
-    e.stores.set("hwpc-main-v2.3", c); c.set(url, { ok: true, status: 200, body: "OLD" });
+    const c = e.stores.get("hwpc-main-v2.4") || new Map();
+    e.stores.set("hwpc-main-v2.4", c); c.set(url, { ok: true, status: 200, body: "OLD" });
     const res = await e.fetchEvent(url);
     assert.strictEqual(res.body, "NEW");
 });
@@ -105,16 +105,16 @@ test("圏外のときだけ控えを返す。画面遷移は本体HTMLの控え�
 test("サーバーエラー(5xx)のときは控えがあれば控え、404はそのまま", async () => {
     const u5 = SCOPE + "hw-parts-calculator.html", u4 = SCOPE + "nope.html";
     const e = makeEnv({ statuses: { [u5]: 503, [u4]: 404 } });
-    const c = new Map(); e.stores.set("hwpc-main-v2.3", c); c.set(u5, { ok: true, status: 200, body: "CACHED" });
+    const c = new Map(); e.stores.set("hwpc-main-v2.4", c); c.set(u5, { ok: true, status: 200, body: "CACHED" });
     assert.strictEqual((await e.fetchEvent(u5)).body, "CACHED");
     assert.strictEqual((await e.fetchEvent(u4)).status, 404);
 });
 
 test("起動時に、このアプリの古い版の控えだけ消す。ほかのアプリの控えは残す", async () => {
-    const e = makeEnv({ existingCaches: ["hwpc-staging-v2.1-stg", "hwpc-staging-v2.2-stg", "hwpc-main-v2.1", "hwpc-main-v2.2", "hwpc-main-v2.3", "genchozu-v1", "culochan-pro-cache", "workbox-precache"] });
+    const e = makeEnv({ existingCaches: ["hwpc-staging-v2.1-stg", "hwpc-staging-v2.2-stg", "hwpc-main-v2.1", "hwpc-main-v2.2", "hwpc-main-v2.3", "hwpc-main-v2.4", "genchozu-v1", "culochan-pro-cache", "workbox-precache"] });
     await e.fire("activate");
     const keys = [...e.stores.keys()].sort();
-    assert.deepStrictEqual(keys, ["culochan-pro-cache", "genchozu-v1", "hwpc-main-v2.3", "hwpc-staging-v2.1-stg", "hwpc-staging-v2.2-stg", "workbox-precache"]);
+    assert.deepStrictEqual(keys, ["culochan-pro-cache", "genchozu-v1", "hwpc-main-v2.4", "hwpc-staging-v2.1-stg", "hwpc-staging-v2.2-stg", "workbox-precache"]);
     assert.ok(e.self._claimed);
 });
 

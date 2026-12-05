@@ -2,6 +2,7 @@
 // 架空データだけ。各画面で、固定/重ね表示が画面のボタン・入力欄を隠していないか確認し、スクリーンショットを撮る。
 "use strict";
 const puppeteer = require("puppeteer-core");
+const skipOpeningOnLoad = require("../lib/skip-opening");
 const fs = require("fs"), path = require("path");
 const [BASE, OUT, PREFIX] = [process.argv[2], process.argv[3], process.argv[4] || "stg"];
 fs.mkdirSync(OUT, { recursive: true });
@@ -48,7 +49,7 @@ function coverCheck(page, scopeSel, oursOnly) {
   for (const [vw, vh] of [[375, 812], [768, 1024]]) {
     console.log("# viewport " + vw);
     const ctx = await browser.createBrowserContext();
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); await skipOpeningOnLoad(page);
     await page.setViewport({ width: vw, height: vh, deviceScaleFactor: 1 });
     const dialogs = []; page.on("dialog", (d) => { dialogs.push(d.message().slice(0, 60)); d.dismiss().catch(() => {}); });
     const errs = []; page.on("pageerror", (e) => errs.push(String(e)));

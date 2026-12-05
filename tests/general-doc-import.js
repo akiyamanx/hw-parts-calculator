@@ -3,6 +3,7 @@
 // HWのバックアップ復元は使わない。キャンセルは localStorage を変えない。
 "use strict";
 const puppeteer = require("puppeteer-core");
+const skipOpeningOnLoad = require("./lib/skip-opening");
 const path = require("path");
 const fs = require("fs");
 const zlib = require("zlib");
@@ -81,7 +82,7 @@ function deepEqual(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
   async function boot(hash, seed) {
     const ctx = await browser.createBrowserContext();
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); await skipOpeningOnLoad(page);
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
     const errs = [];
     page.on("pageerror", (e) => errs.push(String(e)));
@@ -189,7 +190,7 @@ function deepEqual(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   console.log("# 1  empty docs: link via index asks, then adds once and opens");
   {
     const ctx = await browser.createBrowserContext();
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); await skipOpeningOnLoad(page);
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
     const errs = [];
     page.on("pageerror", (e) => errs.push(String(e)));

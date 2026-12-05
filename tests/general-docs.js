@@ -2,6 +2,7 @@
 // Step 2: settings, tax, documents. Fictional data only. Never log real prices from the builtin list.
 "use strict";
 const puppeteer = require("puppeteer-core");
+const skipOpeningOnLoad = require("./lib/skip-opening");
 const path = require("path");
 const CHROME = process.env.CHROME || "/usr/bin/google-chrome";
 const FILE = process.env.U || ("file://" + path.resolve(__dirname, "../hw-parts-calculator.html"));
@@ -28,7 +29,7 @@ function check(name, cond, detail) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function fresh() {
     const ctx = await browser.createBrowserContext();
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); await skipOpeningOnLoad(page);
     const errs = [];
     page.on("pageerror", (e) => errs.push(String(e)));
     await page.goto(FILE);

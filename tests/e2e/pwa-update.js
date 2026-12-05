@@ -1,6 +1,7 @@
 // 更新しても古い画面が残らないか: サーバーの中身を書き換えて、普通の移動(goto)で新しい中身になるかを見る(max-age=600のサーバー)。
 "use strict";
-const puppeteer = require("puppeteer-core"); const fs = require("fs");
+const puppeteer = require("puppeteer-core");
+const skipOpeningOnLoad = require("../lib/skip-opening"); const fs = require("fs");
 const BASE = process.argv[2], DIR = process.argv[3];
 const CHROME = process.env.CHROME || "/usr/bin/google-chrome-stable";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -9,7 +10,7 @@ let bad = 0; const R = (n, ok, d) => { if (!ok) bad++; rec(n, ok, d); };
 (async () => {
   const browser = await puppeteer.launch({ executablePath: CHROME, args: ["--no-sandbox", "--disable-gpu"], headless: "new" });
   let page;
-  const open = async () => { if (page) await page.close(); page = await browser.newPage(); await page.setRequestInterception(true);
+  const open = async () => { if (page) await page.close(); page = await browser.newPage(); await skipOpeningOnLoad(page); await page.setRequestInterception(true);
     page.on("request", (rq) => { const u = rq.url(); if (/^https?:\/\/(127\.0\.0\.1|localhost|akiyamanx\.github\.io)/.test(u) || u.startsWith("data:")) rq.continue(); else rq.respond({ status: 200, contentType: "text/javascript", body: "" }); }); return page; };
   await open();
   const html = DIR + "/hw-parts-calculator.html", js = DIR + "/js/app-storage.js";

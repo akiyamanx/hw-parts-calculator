@@ -23,6 +23,7 @@
   ※v1.3: 部材ごとに価格の更新年月 pu:"YYYY-MM" を記録(単価/購入金額/入数/購入長を変えた時・新規追加・取り込みの新規・基準価格の一括更新)。古いデータは pu なし=「更新日なし」(日付は作らない)。表示: 集計の行(更新済みのみ小さく)・編集画面・重複をまとめる画面。まとめる時は残す方の価格と更新年月のまま
   ※v1.4: 全サブ画面(シート・棚卸し・集計表・工事価格表)に「← ホーム」。スマホの戻るボタン/ジェスチャーでもホーム(集計の部材表)へ(history.pushState)。サブ画面中は右上の工事価格表ボタンを隠し、ボタンは固定表示をやめてヘッダーと一緒にスクロール(重なり解消)
   ※v1.8: 過去の集計を同じ現場名で保存すると「上書きして更新／別の集計として保存／やめる」を選べる(上書きは一番新しい同名の記録を中身ごと入れ替えて先頭へ)。一覧の各行に🗑削除ボタン。集計表のタイトルは長いと文字を小さくして1行に(最小12px・それでも入らなければ折り返し。印刷/PDF・過去の記録も同じ)。
+  ※v2.4 (2026-12-05): 起動のたびに COCOMI CORE オープニングを表示（タップでスキップ・音なし・失敗時はそのままアプリへ）。保存データ・同期・画面の中身は変更なし。
   ※v2.3 (2026-12-04): アプリ名を「COCOMI見積り・請求書」（略称「COCOMI見積」）に変更。モード選択のカードに英語のシリーズ名「COCOMI WORKS」の見出しを追加。保存キー・同期チャネル・manifest の id/scope/start_url は変えていない。
   ※v2.2 (2026-12-02): ①同期の帯をやめた（画面の上に固定されて書類編集画面の上のボタンを隠していたため）。見出しの中とモード選択のカードの中の小さな「☁ 同期ボタン」に変え、押すと同期パネルが開く（同期の中身は変えていない）。②「ホーム画面に追加」でインストールできるように、manifest（見積り・請求書）とサービスワーカー（画面は常にネット優先・圏外のときだけ控え）を追加。本番の保存先は channel hw-parts-main、保存キーは今までどおり接頭辞なし。お試し版（/hw-parts-calculator-staging/）とは別の保存先・別のアプリ。
   ※v2.1 (2026-12-02): Googleドライブでスマホ・タブレット・Surfaceの部材・集計・書類（書類を追加で読み込んだものを含む）・自社情報を自動同期（上部の「接続して同期」）。本番の保存先は channel hw-parts-main、保存キーは今までどおり接頭辞なし。工事価格表と接続トークンは端末だけ。お試し版（/hw-parts-calculator-staging/）とは別の保存先。
@@ -731,10 +732,19 @@
   .mode-gate,.doc-view,.print-view,.sheet,.cv,.count-view,.pt-ov{top:var(--hw-sync-top,0px)!important;}
   #refPane.split{top:var(--hw-sync-top,0px);}
   .toolbar,.viewbar{top:var(--hw-sync-top,0px);}
-  @media print{#stagingBanner,#dataSyncPanel,.dataSyncPill,#syncSlotHdr,#syncSlotGate,#dataSyncToast{display:none!important;}body{padding-top:0!important;}.mode-gate,.doc-view,.print-view,.sheet,.cv,.count-view,.pt-ov{top:0!important;}}
+  @media print{#opening-overlay,#stagingBanner,#dataSyncPanel,.dataSyncPill,#syncSlotHdr,#syncSlotGate,#dataSyncToast{display:none!important;}body{padding-top:0!important;}.mode-gate,.doc-view,.print-view,.sheet,.cv,.count-view,.pt-ov{top:0!important;}}
 </style>
+<link rel="stylesheet" href="opening.css?v=2.4">
+<script src="opening-scene.js?v=2.4"></script>
+<script src="opening-audio.js?v=2.4"></script>
+<script src="opening.js?v=2.4"></script>
 </head>
 <body class="mode-pick">
+<script>
+// v2.4: 起動のたびに COCOMI CORE オープニング。重ねて表示するだけで、下のアプリの起動・保存・同期の処理は止めない。
+// タップ/Escでスキップ。音は鳴らさない。未対応・失敗時は何も出さずそのままアプリへ。
+(function(){ try{ if(window.CocomiOpening && window.CocomiOpening.isSupported()) window.CocomiOpening.start({}); }catch(e){ console.warn('[Opening] 開始失敗→そのままアプリへ:', e && e.message); } })();
+</script>
 <div id="modeGate" class="mode-gate" role="dialog" aria-label="モードを選ぶ">
   <div class="mg-card">
     <div class="mg-series" aria-label="COCOMI WORKS SERIES">COCOMI WORKS<span class="mg-series-sub">SERIES</span></div>
@@ -757,7 +767,7 @@
         <path d="M12 2.5C12 2.5 5 10 5 14.5C5 18.5 8.13 21.5 12 21.5C15.87 21.5 19 18.5 19 14.5C19 10 12 2.5 12 2.5Z" fill="#0a9396"/>
         <path d="M9 14.5C9 16.16 10.34 17.5 12 17.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
       </svg>
-      <span id="appTitle">HW部材集計</span> <span id="appVer" style="font-size:10.5px;font-weight:700;color:var(--ink-soft);opacity:.7;margin-left:2px;">v2.3</span>
+      <span id="appTitle">HW部材集計</span> <span id="appVer" style="font-size:10.5px;font-weight:700;color:var(--ink-soft);opacity:.7;margin-left:2px;">v2.4</span>
     </div>
     <div class="subtitle" id="appSub">HYPER Water 設置で使った部材を集計</div>
     <div class="hdr-row"><button type="button" class="mode-back" id="modeBackBtn">← モードを選ぶ</button><div id="syncSlotHdr"></div></div>
