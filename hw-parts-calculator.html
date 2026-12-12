@@ -770,7 +770,7 @@
         <path d="M12 2.5C12 2.5 5 10 5 14.5C5 18.5 8.13 21.5 12 21.5C15.87 21.5 19 18.5 19 14.5C19 10 12 2.5 12 2.5Z" fill="#0a9396"/>
         <path d="M9 14.5C9 16.16 10.34 17.5 12 17.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
       </svg>
-      <span id="appTitle">HW部材集計</span> <span id="appVer" style="font-size:10.5px;font-weight:700;color:var(--ink-soft);opacity:.7;margin-left:2px;">v2.6</span>
+      <span id="appTitle">HW部材集計</span> <span id="appVer" style="font-size:10.5px;font-weight:700;color:var(--ink-soft);opacity:.7;margin-left:2px;">v2.7</span>
     </div>
     <div class="subtitle" id="appSub">HYPER Water 設置で使った部材を集計</div>
     <div class="hdr-row"><button type="button" class="mode-back" id="modeBackBtn">← モードを選ぶ</button><div id="syncSlotHdr"></div></div>
@@ -1008,6 +1008,189 @@
 <script src="js/hw-drive-adapter.js"></script>
 <script src="js/hw-data-sync.js"></script>
 <script src="js/hw-data-sync-ui.js"></script>
+<style>@media print { #deCardPanel,#deChooseCard { display:none !important; } } #deCardPanel label {display:block;margin:8px 0} #deCardPanel button {margin:3px} </style>
+<script>
+/* Private address book. It is never serialized into a document. */
+const HwCardDirectory = (() => {
+  const LABEL = "HWPartsPrivateContact1";
+  const FILES = "https://www.googleapis.com/drive/v3/files";
+  const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+  const ID = /^[a-zA-Z0-9_-]{1,120}$/;
+  const MAX = 500;
+  const clean = (x,n) => typeof x === "string" ? x.trim().slice(0,n) : "";
+  const fields = x => ({company:clean(x?.company,80), contact:clean(x?.contact,40), address:clean(x?.address,200)});
+  const norm = s => s.normalize("NFKC").replace(/\s+/gu,"").toLowerCase().replace(/[\u30A1-\u30F6]/g,x=>String.fromCharCode(x.charCodeAt(0)-0x60));
+  const matches = (row, query) => query.trim().split(/\s+/u).filter(Boolean).every(t => norm(row.company+" "+row.contact+" "+row.address).includes(norm(t)));
+  const readme = new Intl.Collator("ja");
+  const apply = (row,els) => {
+    const v=fields(row);
+    for(const k of ["company","contact","address"]){
+      els[k].value=v[k]; els[k].dispatchEvent(new Event("input",{bubbles:true}));
+    }
+  };
+  function create(transport,channel){
+    if(!["hw-parts-staging","hw-parts-main"].includes(channel)) throw new Error("名刺一覧の保存先を確認できません。");
+    const props={app:LABEL,channel};
+    const req=(url,opt,fn)=>transport.appdataRequest(url,opt,fn);
+    const owned=m=>m?.appProperties?.app===LABEL&&m?.appProperties?.channel===channel&&ID.test(m?.id||"");
+    async function metadata(id){
+      if(!ID.test(String(id||""))) throw new Error("名刺が見つかりません。");
+      const m=await req(FILES+"/"+id+"?fields=id,size,version,appProperties",{},r=>r.json());
+      if(!owned(m)||m.id!==id||!m.version||Number(m.size)<1||Number(m.size)>4096) throw new Error("この名刺を読み込めません。");
+      return m;
+    }
+    async function read(m){
+      if(!owned(m)||!m.version||Number(m.size)<1||Number(m.size)>4096)throw new Error("この名刺を読み込めません。");
+      const s=await req(FILES+"/"+m.id+"?alt=media",{},r=>r.text());
+      if(s.length>4096)throw new Error("この名刺を読み込めません。");
+      const parsed=JSON.parse(s), v=fields(parsed);
+      if(parsed.v!==1||!v.company)throw new Error("この名刺を読み込めません。");
+      return {...v,id:m.id,version:String(m.version)};
+    }
+    async function list(){
+      const q="appProperties has { key='app' and value='"+LABEL+"' } and appProperties has { key='channel' and value='"+channel+"' } and trashed = false";
+      let pageToken="", meta=[], seen=new Set();
+      do {
+        const p=new URLSearchParams({spaces:"appDataFolder",q,pageSize:"100",fields:"nextPageToken,files(id,size,version,appProperties)"});
+        if(pageToken)p.set("pageToken",pageToken);
+        const result=await req(FILES+"?"+p,{},r=>r.json());
+        if(!Array.isArray(result?.files))throw new Error("名刺一覧を読み込めません。");
+        meta.push(...result.files.filter(owned)); pageToken=String(result.nextPageToken||"");
+        if(meta.length>MAX||(pageToken&&(seen.has(pageToken)||seen.size>=9)))throw new Error("名刺が多すぎて一覧を表示できません。");
+        if(pageToken)seen.add(pageToken);
+      }while(pageToken);
+      const rows=[]; let skipped=0;
+      for(let i=0;i<meta.length;i+=6){
+        const chunk=await Promise.allSettled(meta.slice(i,i+6).map(read));
+        for(const r of chunk){if(r.status==="fulfilled")rows.push(r.value);else skipped++;}
+      }
+      if(meta.length&&!rows.length)throw new Error("名刺を読み込めません。接続してから一覧を更新してください。");
+      rows.sort((a,b)=>readme.compare(a.company,b.company)||readme.compare(a.contact,b.contact));
+      return {rows,skipped};
+    }
+    async function save(value,previous){
+      const v=fields(value);
+      if(!v.company)throw new Error("会社名または氏名を入れてください。");
+      if(previous){
+        const latest=await metadata(previous.id);
+        if(String(latest.version)!==previous.version)throw new Error("別の端末で更新されました。一覧を更新し、選び直してください。");
+      }
+      const meta=previous?{appProperties:props}:{name:"HWParts-private-card-"+crypto.randomUUID()+".json",parents:["appDataFolder"],mimeType:"application/json",appProperties:props};
+      const b="hwcard"+crypto.randomUUID().replace(/-/g,"");
+      const body="--"+b+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(meta)+"\r\n--"+b+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify({v:1,...v})+"\r\n--"+b+"--";
+      const u=UPLOAD+(previous?"/"+previous.id:"")+"?uploadType=multipart&fields=id,version";
+      const result=await req(u,{method:previous?"PATCH":"POST",headers:{"Content-Type":"multipart/related; boundary="+b},body},r=>r.json());
+      if(!ID.test(result?.id||"")||!result.version)throw new Error("保存結果を確認できません。一覧を更新してください。");
+      return {...v,id:result.id,version:String(result.version)};
+    }
+    return {list,save};
+  }
+  function mount(body){
+    const els={company:body.querySelector("#deClient"),contact:body.querySelector("#deTanto"),address:body.querySelector("#deCAddr")};
+    const btn=body.querySelector("#deChooseCard"), panel=body.querySelector("#deCardPanel");
+    if(!btn||!panel)return;
+    panel.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap"><strong>名刺一覧</strong><button type="button" data-close>閉じる</button><button type="button" data-refresh>一覧を更新</button></div><p class="dv-hint">会社名・担当者・住所だけを入力します。過去に保存した書類は変わりません。</p><p role="status" data-status></p><label>会社名・担当者で検索<input type="search" data-search maxlength="100" autocomplete="off"></label><ul data-rows style="padding-left:1.2em"></ul><button type="button" data-new>＋ 名刺を登録</button><div data-form hidden><h4 data-heading></h4><p class="dv-hint">名刺と照らし合わせて確認してください。下書きの宛先はここでは変わりません。</p><label style="display:block">会社名 / 氏名 <input data-company maxlength="80" autocomplete="off"></label><label style="display:block">担当者 <input data-contact maxlength="40" autocomplete="off"></label><label style="display:block">住所 <textarea data-address maxlength="200" rows="2"></textarea></label><p><button type="button" data-save>名刺を保存</button> <button type="button" data-cancel>やめる</button></p></div>';
+    const at=s=>panel.querySelector(s), say=s=>{at("[data-status]").textContent=s;};
+    const auth=HwDriveAuth, active=()=>panel.isConnected&&!panel.hidden&&body.closest("#docEd")?.classList.contains("open");
+    const now=()=>auth.state().email||"";
+    let rows=[], skipped=0, mail="", busy=false, edit=null, generation=0;
+    const still=(email,gen)=>active()&&email&&now()===email&&gen===generation;
+    const api=(email,gen)=>create({appdataRequest(u,o,f){
+      if(!still(email,gen))throw new Error("書類または接続先が変わりました。一覧を開き直してください。");
+      return auth.appdataRequest(u,o,f);
+    }},AppProfile.channel);
+    function elButton(label,call){
+      const b=document.createElement("button"); b.type="button"; b.textContent=label; b.addEventListener("click",call); return b;
+    }
+    function reset(){
+      generation++; rows=[];skipped=0;mail="";edit=null;
+      at("[data-rows]").replaceChildren();at("[data-form]").hidden=true;
+      at("[data-search]").value="";for(const key of ["company","contact","address"])at("[data-"+key+"]").value="";
+    }
+    function close(){
+      reset();panel.hidden=true;btn.setAttribute("aria-expanded","false");
+    }
+    function check(){
+      if(!mail||!still(mail,generation)){
+        reset();say("Googleドライブに接続してから一覧を更新してください。");return false;
+      }
+      return true;
+    }
+    function render(){
+      const box=at("[data-rows]");box.replaceChildren();
+      const result=rows.filter(x=>matches(x,at("[data-search]").value));
+      for(const row of result){
+        const li=document.createElement("li");
+        li.style.margin="8px 0";li.style.overflowWrap="anywhere";
+        const label=document.createElement("div");label.textContent=row.company+(row.contact?" / "+row.contact:"");
+        const sub=document.createElement("small");sub.textContent=row.address;sub.style.display="block";
+        const use=elButton("この名刺を選ぶ",()=>{
+          if(busy||!check())return;
+          const old={company:els.company.value,contact:els.contact.value,address:els.address.value};
+          if(["company","contact","address"].some(k=>old[k].trim()&&old[k].trim()!==row[k])&&!confirm("この下書きの宛名・担当者・住所を選んだ名刺の内容に置き換えます。他の項目は変えません。"))return;
+          apply(row,els);close();els.company.focus();
+        });
+        const change=elButton("名刺を編集",()=>{if(!busy&&check())openForm(row);});
+        li.append(label,sub,use," ",change);box.append(li);
+      }
+      return result.length;
+    }
+    function openForm(row){
+      edit=row||null;
+      const values=row||{company:els.company.value,contact:els.contact.value,address:els.address.value};
+      at("[data-heading]").textContent=row?"名刺を編集":"名刺を登録";
+      for(const k of ["company","contact","address"])at("[data-"+k+"]").value=values[k];
+      at("[data-form]").hidden=false;at("[data-company]").focus();
+    }
+    const run=async f=>{
+      if(busy)return;
+      const email=now(),gen=generation;
+      if(!email){reset();say("Googleドライブに未接続です。ホームで「接続して同期」を押してから開き直してください。");return;}
+      busy=true;for(const s of ["[data-refresh]","[data-save]","[data-new]"])at(s).disabled=true;
+      try{await f(api(email,gen),email,gen);}
+      catch(e){if(active())say(e.code?"Driveと通信できません。接続を確認して一覧を更新してください。":e.message);}
+      finally{busy=false;for(const s of ["[data-refresh]","[data-save]","[data-new]"])at(s).disabled=false;}
+    };
+    const load=()=>run(async (store,email,gen)=>{
+      rows=[];at("[data-rows]").replaceChildren();at("[data-form]").hidden=true;
+      say("名刺一覧を読み込み中…");
+      const result=await store.list();if(!still(email,gen))return;
+      rows=result.rows;skipped=result.skipped;mail=email;
+      const n=render();say((n?n+"件の名刺があります。":"登録済みの名刺はありません。")+(skipped?" 一部の名刺を読み込めませんでした。":""));
+    });
+    btn.addEventListener("click",()=>{
+      if(!panel.hidden){close();return;}
+      panel.hidden=false;btn.setAttribute("aria-expanded","true");load();
+    });
+    at("[data-close]").addEventListener("click",()=>{close();btn.focus();});
+    at("[data-refresh]").addEventListener("click",load);
+    at("[data-search]").addEventListener("input",()=>{
+      if(check()){const n=render();say(n?n+"件の名刺が見つかりました。":"一致する名刺はありません。");}
+    });
+    at("[data-new]").addEventListener("click",()=>{if(check())openForm(null);});
+    at("[data-cancel]").addEventListener("click",()=>{edit=null;at("[data-form]").hidden=true;});
+    at("[data-save]").addEventListener("click",()=>run(async (store,email,gen)=>{
+      if(!check())return;
+      const v=fields(Object.fromEntries(["company","contact","address"].map(k=>[k,at("[data-"+k+"]").value])));
+      if(!edit&&rows.some(r=>norm(r.company)===norm(v.company)&&norm(r.contact)===norm(v.contact)&&norm(r.address)===norm(v.address))){
+        say("同じ内容の名刺が登録済みです。一覧から選べます。");return;
+      }
+      const saved=await store.save(v,edit);
+      if(!still(email,gen))return;
+      rows=rows.filter(x=>x.id!==saved.id).concat(saved).sort((a,b)=>readme.compare(a.company,b.company)||readme.compare(a.contact,b.contact));
+      edit=null;at("[data-form]").hidden=true;at("[data-search]").value="";render();say("名刺を保存しました。一覧から選べます。");
+    }));
+    const editor=body.closest("#docEd");
+    const observer=new MutationObserver(()=>{if(!editor.classList.contains("open"))close();});
+    if(editor)observer.observe(editor,{attributes:true,attributeFilter:["class"]});
+    const watch=setInterval(()=>{
+      if(!panel.isConnected){observer.disconnect();clearInterval(watch);return;}
+      if(mail&&now()!==mail){reset();if(active())say("接続先が変わりました。一覧を更新してください。");}
+    },650);
+  }
+  return {create,fields,matches,apply,mount};
+})();
+</script>
 <style>@media print { #dePrivatePhotos { display:none !important; } }</style>
 <script>
 /* Private image records, stored separately from any invoice/export JSON. */
@@ -4525,6 +4708,7 @@ const HwDocPhotos = (() => {
       <div class="dv-sec">
         <h3>宛名・件名</h3>
         <div class="field"><label>宛名（会社名 / 氏名）</label><input type="text" id="deClient" value="${esc((d.client&&d.client.name)||"")}" autocomplete="off"></div>
+        <div class="field"><button type="button" id="deChooseCard" aria-controls="deCardPanel" aria-expanded="false">📇 名刺から選ぶ</button><section id="deCardPanel" class="dv-sec" hidden aria-label="名刺一覧"></section></div>
         <div class="field"><label>敬称</label>
           <div class="hon-seg">
             <label><input type="radio" name="deHon" value="御中"${hon==="御中"?" checked":""}><span>御中</span></label>
@@ -4567,6 +4751,7 @@ const HwDocPhotos = (() => {
     body.querySelectorAll("input,textarea,select").forEach(el => {
       el.addEventListener("input", mark); el.addEventListener("change", mark);
     });
+    HwCardDirectory.mount(body);
     HwDocPhotos.mount(body, () => {
       const saved = genDocs.find(x => x.id === d.id);
       const name = (document.getElementById("deClient")?.value || "").trim();
