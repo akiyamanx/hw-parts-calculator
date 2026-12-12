@@ -770,7 +770,7 @@
         <path d="M12 2.5C12 2.5 5 10 5 14.5C5 18.5 8.13 21.5 12 21.5C15.87 21.5 19 18.5 19 14.5C19 10 12 2.5 12 2.5Z" fill="#0a9396"/>
         <path d="M9 14.5C9 16.16 10.34 17.5 12 17.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
       </svg>
-      <span id="appTitle">HW部材集計</span> <span id="appVer" style="font-size:10.5px;font-weight:700;color:var(--ink-soft);opacity:.7;margin-left:2px;">v2.5</span>
+      <span id="appTitle">HW部材集計</span> <span id="appVer" style="font-size:10.5px;font-weight:700;color:var(--ink-soft);opacity:.7;margin-left:2px;">v2.6</span>
     </div>
     <div class="subtitle" id="appSub">HYPER Water 設置で使った部材を集計</div>
     <div class="hdr-row"><button type="button" class="mode-back" id="modeBackBtn">← モードを選ぶ</button><div id="syncSlotHdr"></div></div>
@@ -1008,6 +1008,209 @@
 <script src="js/hw-drive-adapter.js"></script>
 <script src="js/hw-data-sync.js"></script>
 <script src="js/hw-data-sync-ui.js"></script>
+<style>@media print { #dePrivatePhotos { display:none !important; } }</style>
+<script>
+/* Private image records, stored separately from any invoice/export JSON. */
+const HwDocPhotos = (() => {
+  "use strict";
+  const API = "https://www.googleapis.com/drive/v3/files";
+  const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+  const APP = "HWPartsPrivateDocPhoto1";
+  const TYPES = Object.freeze({card:"名刺", parking:"駐車場領収書", material:"材料領収書"});
+  const LIMIT = 5 * 1024 * 1024;
+  const IDENT = /^[a-zA-Z0-9_-]{1,120}$/;
+  const HEX = /^[0-9a-f]{64}$/;
+  const names = s => String(s || "").normalize("NFKC").replace(/\s+/gu,"").toLowerCase();
+  const digest = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), x => x.toString(16).padStart(2,"0")).join("");
+  const clientKey = name => names(name) ? digest(new TextEncoder().encode(names(name))) : Promise.resolve("");
+  const docKey = id => IDENT.test(String(id || "")) ? digest(new TextEncoder().encode(String(id))) : Promise.reject(new Error("対象の書類を確認できません。"));
+  function format(bytes) {
+    if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i) => bytes[i] === v)) return "image/png";
+    if (bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
+    return "";
+  }
+  function create(auth, channel) {
+    if (!["hw-parts-main","hw-parts-staging"].includes(channel)) throw new Error("アプリの保存先を確認できません。");
+    const scope = (type,key) => {
+      if (!Object.hasOwn(TYPES,type) || !HEX.test(key)) throw new Error("関連資料の保存先が不明です。");
+      return {app:APP,channel,type,key};
+    };
+    const request = (url,options,consume) => auth.appdataRequest(url,options,consume);
+    async function list(type,key) {
+      const match = scope(type,key);
+      const q = Object.entries(match).map(([k,v]) => "appProperties has { key='" + k + "' and value='" + v + "' }").join(" and ") + " and trashed = false";
+      const out = []; const seen = new Set(); let token = "";
+      do {
+        const params = new URLSearchParams({spaces:"appDataFolder",q,pageSize:"100",fields:"nextPageToken,files(id,mimeType,size,createdTime,appProperties)",orderBy:"createdTime desc"});
+        if (token) params.set("pageToken",token);
+        const result = await request(API+"?"+params,{}, r=>r.json());
+        if (!Array.isArray(result?.files)) throw new Error("関連資料の一覧を読み込めません。");
+        for (const f of result.files) {
+          const p = f?.appProperties;
+          if (p && Object.entries(match).every(([k,v]) => p[k] === v) && p.hidden !== "1" && HEX.test(p.sha || "") &&
+              IDENT.test(f.id || "") && Number(f.size) > 0 && Number(f.size) <= LIMIT &&
+              ["image/png","image/jpeg"].includes(f.mimeType)) out.push({id:f.id,sha:p.sha,type,key,mime:f.mimeType,created:String(f.createdTime||"")});
+        }
+        token = String(result.nextPageToken || "");
+        if (token && (seen.has(token) || seen.size >= 20)) throw new Error("一覧が多すぎてすべて確認できません。");
+        if (token) seen.add(token);
+      } while (token);
+      return out;
+    }
+    async function add(type,key,file) {
+      const match = scope(type,key);
+      if (!file || file.size < 1 || file.size > LIMIT) throw new Error("画像は1枚5 MBまでです。");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.length !== file.size || !format(bytes)) throw new Error("JPEGかPNGの画像を選んでください。");
+      const mime = format(bytes);
+      const sha = await digest(bytes);
+      const current = await list(type,key);
+      if (current.some(f => f.sha === sha)) return "existing";
+      const meta = {name:"HWParts-private-photo-"+crypto.randomUUID()+(mime==="image/png"?".png":".jpg"),mimeType:mime,parents:["appDataFolder"],appProperties:{...match,sha}};
+      const b = "cocomi"+crypto.randomUUID().replace(/-/g,"");
+      const body = new Blob(["--"+b+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(meta)+"\r\n--"+b+"\r\nContent-Type: "+mime+"\r\n\r\n",bytes,"\r\n--"+b+"--"],{type:"multipart/related; boundary="+b});
+      const result = await request(UPLOAD+"?uploadType=multipart&fields=id",{method:"POST",headers:{"Content-Type":body.type},body},r=>r.json());
+      if (!IDENT.test(result?.id || "")) throw new Error("画像の保存結果を確認できません。一覧を更新してください。");
+      return "added";
+    }
+    async function read(f) {
+      const match = scope(f.type,f.key);
+      if (!IDENT.test(f.id || "") || !HEX.test(f.sha || "")) throw new Error("この画像を開けません。");
+      const details = await request(API+"/"+f.id+"?fields=id,mimeType,size,appProperties",{},r=>r.json());
+      const props = details?.appProperties;
+      if (!props || !Object.entries(match).every(([k,v])=>props[k]===v) || props.hidden==="1" ||
+          props.sha!==f.sha || Number(details.size)<1 || Number(details.size)>LIMIT || details.mimeType!==f.mime)
+        throw new Error("この画像を表示できません。一覧を更新してください。");
+      const bytes = new Uint8Array(await request(API+"/"+f.id+"?alt=media",{},r=>r.arrayBuffer()));
+      if (bytes.length !== Number(details.size) || format(bytes)!==f.mime || await digest(bytes)!==f.sha) throw new Error("保存した画像と一致しません。");
+      return new Blob([bytes],{type:f.mime});
+    }
+    async function hide(f) {
+      const matches = await list(f.type,f.key);
+      for (const hit of matches.filter(x=>x.sha===f.sha))
+        await request(API+"/"+hit.id+"?fields=id",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({appProperties:{...scope(f.type,f.key),sha:hit.sha,hidden:"1"}})},r=>r.json());
+    }
+    return {list,add,read,hide};
+  }
+  function mount(parent,getTarget) {
+    const section = document.createElement("details");
+    section.className = "dv-sec";
+    section.id = "dePrivatePhotos";
+    section.innerHTML = '<summary><strong>📎 関連資料（アプリ内のみ）</strong></summary><p class="dv-hint">名刺は同じ宛名の書類で共通、領収書はこの書類だけ。印刷・送付には含まれません。JPEG / PNG、1枚5 MBまで。</p><p data-info role="status"></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" data-refresh>一覧を更新</button><label>種類 <select data-type><option value="parking">駐車場領収書</option><option value="material">材料領収書</option><option value="card">名刺</option></select></label><button type="button" data-add>写真を追加</button></div><input type="file" accept="image/jpeg,image/png" hidden><ul data-list style="padding-left:1.2em"></ul><div data-preview></div>';
+    parent.append(section);
+    const at = sel => section.querySelector(sel);
+    const info = at("[data-info]"), picker = at("input"), listEl = at("[data-list]"), preview = at("[data-preview]");
+    const button = at("[data-add]");
+    const auth = HwDriveAuth;
+    const storeFor = target => create({appdataRequest(url,options,consume){
+      still(target);
+      return auth.appdataRequest(url,options,consume);
+    }},AppProfile.channel);
+    let busy = false, url = "", pending = null, visibleAccount = "", visibleClient = "", watcher;
+    const editor = section.closest("#docEd");
+    const active = () => section.isConnected && section.open && !!editor?.classList.contains("open");
+    function clearPreview(){ if (url) URL.revokeObjectURL(url); url=""; preview.replaceChildren(); }
+    const state = () => auth.state().email || "";
+    function still(target) { if (!active() || !target.email || state() !== target.email) throw new Error("表示先またはGoogleアカウントが変わりました。一覧を更新してください。"); }
+    function context(){
+      const target = getTarget(), email=state();
+      if (!email) throw new Error("Googleドライブに未接続です。書類を保存し、ホームの「接続して同期」を押してから開き直してください。");
+      if (!target?.saved) throw new Error("先にこの書類を「保存」してください。");
+      return {...target,email};
+    }
+    const tell = t => { info.textContent=t; };
+    async function run(fn){
+      if (busy) return;
+      busy=true; button.disabled=true; at("[data-refresh]").disabled=true;
+      try { await fn(); } catch(e) {
+        if (active()) {
+          if (!state()) { listEl.replaceChildren(); clearPreview(); }
+          tell(e.code ? "Driveと通信できません。接続を確認して一覧を更新してください。" : e.message);
+        }
+      } finally { busy=false; button.disabled=false; at("[data-refresh]").disabled=false; }
+    }
+    function makeButton(text,onclick){
+      const el=document.createElement("button"); el.type="button"; el.textContent=text; el.addEventListener("click",onclick); return el;
+    }
+    async function refresh(done){
+      clearPreview(); listEl.replaceChildren();
+      const target=context(); tell("関連資料を確認中…");
+      const keys=await Promise.all([docKey(target.id),clientKey(target.name)]);
+      const types=keys[1]?["card","parking","material"]:["parking","material"];
+      const store=storeFor(target);
+      const batches=await Promise.all(types.map(type=>store.list(type,type==="card"?keys[1]:keys[0])));
+      still(target);
+      if (getTarget().name!==target.name) throw new Error("宛名が変わりました。書類を保存してから更新してください。");
+      visibleAccount=target.email; visibleClient=target.name;
+      const displayed=new Set();
+      for (const rec of batches.flat()) {
+        const signature=rec.type+":"+rec.sha; if(displayed.has(signature))continue; displayed.add(signature);
+        const li=document.createElement("li"); li.style.margin="8px 0";
+        const label=TYPES[rec.type] + (rec.created ? " "+rec.created.slice(0,10) : "");
+        const view=makeButton(label+" を表示",()=>run(async()=>{
+          still(target); clearPreview();
+          if (getTarget().name!==target.name) throw new Error("宛名を確認し、一覧を更新してください。");
+          tell("画像を読み込み中…");
+          const blob=await store.read(rec); still(target);
+          if (getTarget().name!==target.name) throw new Error("宛名を確認し、一覧を更新してください。");
+          const img=document.createElement("img"); img.alt=label; img.style.cssText="display:block;max-width:100%;max-height:65vh;object-fit:contain;margin:.6em 0";
+          url=URL.createObjectURL(blob); img.src=url;
+          preview.replaceChildren(makeButton("画像を閉じる",clearPreview),img);
+          img.addEventListener("error",()=>{clearPreview();tell("画像を表示できません。撮り直したJPEGかPNGを使ってください。");},{once:true});
+          tell("写真を表示しています。");
+        }));
+        const detach=makeButton("紐付けを外す",()=>run(async()=>{
+          still(target);
+          if (getTarget().name!==target.name) throw new Error("宛名を確認し、一覧を更新してください。");
+          if (!confirm((rec.type==="card"?"同じ宛名の他の書類からも外れます。":"この書類から外れます。")+"元の画像はアプリ専用領域に残ります。続けますか？")) return;
+          await store.hide(rec); still(target); await refresh("紐付けを外しました。");
+        }));
+        li.append(view," ",detach); listEl.append(li);
+      }
+      tell(done || (displayed.size ? displayed.size+"件の関連資料があります。" : "関連資料はまだありません。"));
+    }
+    at("[data-refresh]").addEventListener("click",()=>run(()=>refresh()));
+    button.addEventListener("click",()=>{
+      if (busy) return;
+      try {
+        pending={...context(),type:at("[data-type]").value};
+        if (pending.type==="card" && !names(pending.name)) throw new Error("名刺を追加するには宛名を入れて書類を保存してください。");
+        picker.value=""; picker.click();
+      }catch(e){pending=null;tell(e.message);}
+    });
+    picker.addEventListener("change",()=>{
+      const file=picker.files?.[0], target=pending; pending=null;
+      if (!file||!target) return;
+      run(async()=>{
+        still(target);
+        const current=context();
+        if(current.id!==target.id || current.name!==target.name) throw new Error("対象が変わりました。写真を選び直してください。");
+        tell("写真をアプリ専用領域に保存中…");
+        const key=await(target.type==="card"?clientKey(target.name):docKey(target.id));
+        still(target);
+        const result=await storeFor(target).add(target.type,key,file);
+        still(target);
+        await refresh(result==="existing"?"この写真はすでに登録済みです。":"写真をDriveに保存しました。");
+      });
+    });
+    section.addEventListener("toggle",()=>{
+      if(section.open){ run(()=>refresh()); }
+      else{ clearPreview();listEl.replaceChildren();visibleAccount="";pending=null; }
+    });
+    const onClose=new MutationObserver(()=>{if(!active()){clearPreview();listEl.replaceChildren();visibleAccount="";pending=null;}});
+    if(editor) onClose.observe(editor,{attributes:true,attributeFilter:["class"]});
+    watcher=setInterval(()=>{
+      if (!section.isConnected) { clearPreview();onClose.disconnect();clearInterval(watcher);return; }
+      if (visibleAccount && (!active() || state()!==visibleAccount || getTarget().name!==visibleClient)) {
+        clearPreview();listEl.replaceChildren();visibleAccount="";
+        if(active())tell("接続または宛名が変わりました。一覧を更新してください。");
+      }
+    },600);
+  }
+  return {create,clientKey,docKey,mount};
+})();
+
+</script>
 <script>if(typeof AppStorage==="undefined"){window.AppStorage=window.localStorage;}</script>
 <script>
 // v2.2: インストール用のサービスワーカー。このページと同じフォルダの中だけ（scope ./）。
@@ -4363,6 +4566,11 @@
     const mark = () => { currentDocDirty = true; updateEditorTotals(); };
     body.querySelectorAll("input,textarea,select").forEach(el => {
       el.addEventListener("input", mark); el.addEventListener("change", mark);
+    });
+    HwDocPhotos.mount(body, () => {
+      const saved = genDocs.find(x => x.id === d.id);
+      const name = (document.getElementById("deClient")?.value || "").trim();
+      return {id:d.id, name, saved:!!saved && (saved.client?.name || "") === name && currentDoc?.id === d.id};
     });
     document.getElementById("addMat").addEventListener("click", () => addLine("material"));
     document.getElementById("addLabor").addEventListener("click", () => addLine("labor"));
